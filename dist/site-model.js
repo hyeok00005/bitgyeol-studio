@@ -1,0 +1,18 @@
+import {contourSegments} from './site-context.js';
+import * as T from 'three';
+function clip(a,b,r){let lo=0,hi=1;const dx=b[0]-a[0],dz=b[1]-a[1];for(const[p,q]of[[-dx,a[0]+r],[dx,r-a[0]],[-dz,a[1]+r],[dz,r-a[1]]]){if(Math.abs(p)<1e-10){if(q<0)return null;continue}const t=q/p;if(p<0)lo=Math.max(lo,t);else hi=Math.min(hi,t);if(lo>hi)return null}return[[a[0]+lo*dx,a[1]+lo*dz],[a[0]+hi*dx,a[1]+hi*dz]]}
+export function elevation(data,x,z){const t=data?.terrain;if(!t)return 0;const n=t.size,fx=Math.max(0,Math.min(n-1,(x/t.radius+1)*(n-1)/2)),fz=Math.max(0,Math.min(n-1,(z/t.radius+1)*(n-1)/2)),i=Math.min(n-2,Math.floor(fx)),j=Math.min(n-2,Math.floor(fz)),u=fx-i,v=fz-j,a=t.values[j*n+i],b=t.values[j*n+i+1],c=t.values[(j+1)*n+i],d=t.values[(j+1)*n+i+1];return (a*(1-u)+b*u)*(1-v)+(c*(1-u)+d*u)*v-t.values[Math.floor(n/2)*n+Math.floor(n/2)]}
+export function makeSite(data,settings){const group=new T.Group();if(!data)return group;const radius=data.radius,n=data.terrain?.size||7;const geo=new T.PlaneGeometry(radius*2,radius*2,n-1,n-1);geo.rotateX(-Math.PI/2);const pos=geo.attributes.position;for(let i=0;i<pos.count;i++)pos.setY(i,elevation(data,pos.getX(i),pos.getZ(i))-.2);geo.computeVertexNormals();const ground=new T.Mesh(geo,new T.MeshStandardMaterial({color:0xe1e1d6,roughness:1,side:T.DoubleSide}));ground.receiveShadow=true;ground.castShadow=true;group.add(ground);
+  if (data.terrain && settings.contours) {
+    const vertices=[];
+    for (const {points} of contourSegments(data.terrain)) {
+      for (const [x,z] of points) vertices.push(x,elevation(data,x,z)+.025,z);
+    }
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    group.add(new T.LineSegments(geometry,new T.LineBasicMaterial({color:0xa36b49})));
+  }
+  for(const b of data.buildings){if(b.id===settings.targetId||settings.excluded?.includes(b.id))continue;const shape=new T.Shape(b.points.map(p=>new T.Vector2(p[0],-p[1]))),g=new T.ExtrudeGeometry(shape,{depth:settings.heights?.[b.id]||b.height,bevelEnabled:false});g.rotateX(-Math.PI/2);let x=b.points.reduce((a,p)=>a+p[0],0)/b.points.length,z=b.points.reduce((a,p)=>a+p[1],0)/b.points.length;g.translate(0,elevation(data,x,z),0);let assumed=b.heightSource!=='높이 태그'&&!settings.heights?.[b.id];const m=new T.Mesh(g,new T.MeshStandardMaterial({color:assumed?0xb2bec9:0x8fabb9,roughness:1}));m.castShadow=true;m.receiveShadow=true;m.userData.buildingId=b.id;group.add(m);const edges=new T.LineSegments(new T.EdgesGeometry(g,30),new T.LineBasicMaterial({color:0x7d919f}));group.add(edges);}
+  for(const road of data.roads){for(let k=1;k<road.points.length;k++){const clipped=clip(road.points[k-1],road.points[k],radius);if(!clipped)continue;const [a,b]=clipped,dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.01)continue;const nx=-dz/l*road.width/2,nz=dx/l*road.width/2,ps=[[a[0]+nx,a[1]+nz],[a[0]-nx,a[1]-nz],[b[0]+nx,b[1]+nz],[b[0]-nx,b[1]-nz]],vertices=[];for(const index of[0,1,2,2,1,3]){const p=ps[index];vertices.push(p[0],elevation(data,p[0],p[1])-.13,p[1])}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.computeVertexNormals();const m=new T.Mesh(g,new T.MeshStandardMaterial({color:0x7f8c9e,side:T.DoubleSide}));m.receiveShadow=true;group.add(m);}}
+  for(const f of data.facilities){const [x,z]=f.point,m=new T.Mesh(new T.CylinderGeometry(1.2,1.2,.4,12),new T.MeshBasicMaterial({color:0x4f8c8c}));m.position.set(x,elevation(data,x,z)+.3,z);group.add(m)}return group;}
+export function disposeGroup(scene,group){if(!group)return;scene.remove(group);group.traverse(o=>{o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose()})}

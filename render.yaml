@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: bitgyeol-studio
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python serve.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: VWORLD_API_KEY
+        sync: false
+      - key: VWORLD_DOMAIN
+        sync: false

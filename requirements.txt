@@ -1,0 +1,4 @@
+# Bitgyeol web server runs on Python 3.12 standard library for fast, zero-bloat free-tier deploy.
+# Optional local floor-plan OpenCV extraction packages can be added later if needed:
+# opencv-python-headless
+# pymupdf

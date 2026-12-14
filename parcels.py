@@ -4,11 +4,14 @@ import os
 import urllib.parse
 import urllib.request
 
-KEY = os.getenv('VWORLD_API_KEY', '')
+SERVER_KEY = os.getenv('VWORLD_API_KEY', '').strip()
+KEY = SERVER_KEY
 DOMAIN = os.getenv('VWORLD_DOMAIN') or os.getenv('RENDER_EXTERNAL_URL') or 'http://127.0.0.1:18767'
 
 def configure(key, domain):
     global KEY, DOMAIN
+    if SERVER_KEY:
+        return {'configured': True, 'managedByServer': True}
     KEY = str(key).strip()[:300]
     DOMAIN = str(domain).strip()[:300] or 'http://127.0.0.1:18767'
     return {'configured':bool(KEY)}

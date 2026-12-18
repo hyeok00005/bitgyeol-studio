@@ -384,12 +384,27 @@ $('save').onclick=()=>{
 }
 $('export').onclick=()=>download(canvas.toDataURL(),'빛결.png')
 async function readPlan(file){
- const root='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/'
- const pdf=await import(root+'pdf.min.mjs')
- pdf.GlobalWorkerOptions.workerSrc=root+'pdf.worker.min.mjs'
- const doc=await pdf.getDocument({data:await file.arrayBuffer(),cMapUrl:root+'cmaps/',cMapPacked:true,isEvalSupported:false}).promise
+ const bytes=await file.arrayBuffer()
+ let doc
+ for(const base of ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/','https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/']){
+  const root=base.includes('jsdelivr')?base+'build/':base
+  try{
+   const pdf=await import(root+'pdf.min.mjs')
+   pdf.GlobalWorkerOptions.workerSrc=root+'pdf.worker.min.mjs'
+   doc=await pdf.getDocument({data:bytes.slice(0),cMapUrl:base+'cmaps/',cMapPacked:true,isEvalSupported:false}).promise
+   break
+  }catch(error){
+   if(error.name==='PasswordException')throw Error('암호가 없는 PDF를 선택하세요.')
+   if(error.name==='InvalidPDFException')throw Error('PDF 내용이 손상되었거나 비어 있습니다.')
+   if(base.includes('jsdelivr'))throw Error('PDF 엔진 로드 실패 · '+error.message)
+  }
+ }
  try{
-  const page=await doc.getPage(doc.numPages>1?Number(prompt('분석할 페이지 번호 (1~'+doc.numPages+')','1')):1)
+  const pageInput=doc.numPages>1?prompt('분석할 페이지 번호 (1~'+doc.numPages+')','1'):'1'
+  if(pageInput===null)return null
+  const number=Number(pageInput)
+  if(!Number.isInteger(number)||number<1||number>doc.numPages)throw Error('1~'+doc.numPages+' 사이의 페이지를 선택하세요.')
+  const page=await doc.getPage(number)
   const text=(await page.getTextContent()).items.filter(t=>t.str?.trim())
   const vertical=text.filter(t=>Math.abs(t.transform[1])>Math.abs(t.transform[0]))
   const rotation=vertical.length>text.length/2?(vertical.filter(t=>t.transform[1]<0).length>vertical.length/2?270:90):0
@@ -402,8 +417,10 @@ async function readPlan(file){
   await page.render({canvasContext:pen,viewport}).promise
   const ratio=sheet.height/sheet.width
   const match=text.map(t=>t.str).join(' ').match(/1\s*[:：]\s*(\d{2,4})/)
-  const denominator=Number(prompt('도면 축척 분모 확인 (1:200이면 200)',match?.[1]||100))
-  if(!(denominator>0&&denominator<100000))throw Error()
+  const input=prompt('도면 축척 (예: 200 또는 1:200)',match?.[1]||100)
+  if(input===null)return null
+  const denominator=Number(input.normalize('NFKC').replace(/^\s*1\s*[:/]\s*/,''))
+  if(!(denominator>0&&denominator<100000))throw Error('축척을 200 또는 1:200 형식으로 입력하세요.')
   const width=view.width*.0254/72*denominator
   const labels=[]
   for(const t of text){
@@ -517,11 +534,14 @@ function simplify(line,tolerance){
 }
 function pick(project){
  const file=$('file')
- file.accept=project?'.json':'application/pdf,.pdf,image/png,image/jpeg,image/webp'
+ file.accept='.json,application/pdf,.pdf,image/png,image/jpeg,image/webp'
  file.value=''
  file.onchange=async()=>{
   const f=file.files[0];if(!f)return
+  let stage='파일 읽기'
   try{
+   project=/\.json$/i.test(f.name)||f.type==='application/json'||(await f.slice(0,64).text()).trimStart().startsWith('{')
+   stage=project?'프로젝트 형식 확인':'도면 형식 확인'
    let next,src,img=null
    if(project){
     const data=JSON.parse(await f.text())
@@ -530,9 +550,12 @@ function pick(project){
     if(!Array.isArray(next.rooms)||!next.rooms.every(r=>typeof r.name==='string'&&r.points.every(p=>p.length===2&&p.every(Number.isFinite))&&valid(r.points)))throw Error()
     const positive=n=>Number.isFinite(n)&&n>0
     if(data.version!==1||!positive(next.width)||!positive(next.ratio)||!positive(next.height)||!Number.isFinite(next.plane)||next.plane<0||next.plane>=next.height||!Array.isArray(next.probe)||next.probe.length!==2||!next.probe.every(Number.isFinite)||!['A','B','C'].every(k=>typeof next.groups[k]==='boolean')||!Array.isArray(next.lights)||!next.lights.every(l=>Number.isFinite(l.x)&&Number.isFinite(l.y)&&positive(l.flux)&&positive(l.angle)&&l.angle<180&&Number.isFinite(l.dim)&&['A','B','C'].includes(l.group)))throw Error()
-   }else if(/\.pdf$/i.test(f.name)){
+   }else if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'||(await f.slice(0,5).text())==='%PDF-'){
+    stage='PDF 분석'
     $("hint").textContent="PDF 분석 중…"
-    const plan=await readPlan(f);src=plan.src
+    const plan=await readPlan(f)
+    if(!plan){$('hint').textContent='PDF 열기를 취소했습니다.';return}
+    src=plan.src
     next={...state,rooms:plan.rooms,active:-1,width:plan.width,ratio:plan.ratio,lights:[],probe:[plan.width/2,plan.width*plan.ratio/2]}
    }else{
     src=await new Promise((resolve,reject)=>{
@@ -541,7 +564,7 @@ function pick(project){
    }
    if(src){
     if(!/^data:image\/(png|jpeg|webp);base64,/.test(src))throw Error()
-    img=new Image();img.src=src;await img.decode()
+    stage='이미지 표시';img=new Image();img.src=src;await img.decode()
    }
    if(!next){
     const width=Number(prompt('여백을 포함한 이미지 전체 가로 길이 (m). 나중에 축척 도구로 조정할 수 있어요.','10'))
@@ -549,11 +572,13 @@ function pick(project){
     const ratio=img.height/img.width
     next={...state,rooms:[],active:-1,width,ratio,probe:[width/2,width*ratio/2],lights:[],groups:{A:true,B:true,C:true}}
    }
-   if(!confirm('현재 작업을 닫고 새 파일을 열까요?'))return
+   if(!confirm('현재 작업을 닫고 새 파일을 열까요?')){$('hint').textContent='열기를 취소했습니다.';return}
    resetView();image=img;source=src;state=next;historyList=[];selected=next.lights.length?0:-1
    $('title').textContent=f.name
    dirty=true;setMode(!state.rooms.length?'room':selected<0?'edit':'select');sync();if(!project&&next.rooms.length)$('guide').textContent=next.rooms.length+'개 후보 · 실 선택 후 꼭짓점을 드래그하세요.'
-  }catch(error){console.error(error);$('hint').textContent='PDF 분석 또는 파일 열기 실패';alert('PDF, PNG, JPG, WebP 평면도 또는 빛결 프로젝트 파일을 확인하세요.')}
+  }catch(error){console.error(error)
+   $('hint').textContent=stage+' 실패 · '+(error.message||'PDF, PNG, JPG, WebP 또는 빛결 JSON을 선택하세요.')
+   alert($('hint').textContent)}
  }
  file.click()
 }

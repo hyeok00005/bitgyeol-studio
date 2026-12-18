@@ -704,7 +704,7 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
 <hr><div class="row"><b>조명별 확인</b><button class="push" id="showAll3">전체 보기</button></div>
 <p>목록에서 번호를 누르면 해당 조명만 켜서 비교합니다. 꺼진 회로는 유지됩니다.</p>
 <div id="lampList"></div>
-<p>실 경계 안에서 긴 채움·빗금 벽을 찾습니다. 빠진 벽과 기둥은 구조 그리기로 추가하세요. 천장고는 모든 실에 적용됩니다.</p>
+<p>문자와 가구 기호를 걸러낸 뒤 긴 채움·빗금 벽을 찾습니다. 빠진 벽과 기둥은 구조 그리기로 추가하세요. 천장고는 모든 실에 적용됩니다.</p>
 <p>수직 하향광과 간략한 반사광을 적용한 분위기 예시입니다. 자연광·가구·실제 마감은 제외합니다. 색온도와 점등 비교는 미리보기 전용이며 적용한 구조는 평면 조도와 다음 자동 배치에 반영됩니다.</p>
 </div></div></dialog>
 
@@ -804,7 +804,7 @@ function rectangle(name,x,y,w,h){
 }
 let state={rooms:[rectangle('거실',0,0,6,7),rectangle('침실',6,0,4,3.5),rectangle('서재',6,3.5,4,3.5)],active:-1,width:10,ratio:.7,height:2.6,plane:.8,probe:[5,3.5],groups:{A:true,B:true,C:true},
  lights:[lamp(1.5,1.6),lamp(4.3,1.6),lamp(1.5,4.9),lamp(4.3,4.9),lamp(7.9,1.7,'B'),lamp(7.9,5.2,'C')]}
-let selected=0,mode='select',heat=true,historyList=[],drag=null,start=null,image=null,source='',dirty=true
+let selected=0,mode='select',heat=true,historyList=[],drag=null,start=null,image=null,source='',analysisImage=null,dirty=true
 let left,topEdge,unit,zoom=1,offsetX=0,offsetY=0,pan=null
 function resetView(){
  zoom=1
@@ -1588,7 +1588,7 @@ function download(url,name){
  const a=document.createElement('a');a.href=url;a.download=name;a.click()
 }
 $('save').onclick=()=>{
- const url=URL.createObjectURL(new Blob([JSON.stringify({state,source,version:1})],{type:'application/json'}))
+ const url=URL.createObjectURL(new Blob([JSON.stringify({state,source,analysis:analysisImage?.src,version:1})],{type:'application/json'}))
  download(url,'빛결.json');setTimeout(()=>URL.revokeObjectURL(url),5000)
 }
 $('export').onclick=()=>download(canvas.toDataURL(),'빛결.png')
@@ -1631,6 +1631,114 @@ async function vectorCorners(pdf,page,viewport){
  }
  return [...nodes.values()].filter(n=>n.corner).map(n=>n.point.map(v=>v/viewport.width))
 }
+// Keep drawing annotations in the visible document. For PDFs, render a
+// second pass without text and without explicitly named furniture layers.
+async function analysisPage(doc,page,viewport,original,hasText){
+ let config=null,hidden=false
+ try{
+  config=await doc.getOptionalContentConfig({intent:'display'})
+  const entries=Object.entries(config.getGroups()||{})
+  for(const [id,group] of entries){
+   const name=group.name||''
+   if(/가구|집기|붙박이|의자|책상|수납장|소파|침대|문자|텍스트|치수|주석|(?:^|[^a-z])(?:furn(?:iture)?|ff[&_-]?e|chairs?|sofas?|desks?|tables?|beds?|cabinet(?:ry)?|text|anno(?:tations?)?|dims?|dimensions?)(?:[^a-z]|$)/i.test(name)&&!/벽체|구조|wall|struct/i.test(name)){
+    config.setVisibility(id,false);hidden=true
+   }
+  }
+ }catch{config=null;hidden=false}
+ if(!hasText&&!hidden)return original
+ const c=document.createElement('canvas')
+ c.width=original.canvas.width;c.height=original.canvas.height
+ const p=c.getContext('2d',{willReadFrequently:true})
+ p.fillText=p.strokeText=()=>{}
+ const options={canvasContext:p,viewport}
+ if(config)options.optionalContentConfigPromise=Promise.resolve(config)
+ try{
+  await page.render(options).promise
+  return p
+ }catch{return original}
+}
+
+// Remove small glyphs and isolated furniture-sized symbols before flood filling.
+// Work in metres so that resizing an image doesn't change the size thresholds.
+function drawingMask(raw,w,h,ppm,insideRoom=false){
+ const omit=axisMask(raw,w,h,ppm)
+ const n=w*h,ink=new Uint8Array(n),queue=new Int32Array(n)
+ for(let i=0;i<n;i++){
+  const k=i*4
+  if(raw[k+3]>155&&raw[k]+raw[k+1]+raw[k+2]<680)ink[i]=1
+ }
+ const shapes=[]
+ for(let seed=0;seed<n;seed++){
+  if(ink[seed]!==1)continue
+  let left=w,right=0,top=h,bottom=0,tail=1
+  queue[0]=seed;ink[seed]=2
+  for(let j=0;j<tail;j++){
+   const p=queue[j],x=p%w,y=p/w|0
+   if(x<left)left=x
+   if(x>right)right=x
+   if(y<top)top=y
+   if(y>bottom)bottom=y
+   for(let yy=Math.max(0,y-1);yy<=Math.min(h-1,y+1);yy++){
+    for(let q=yy*w+Math.max(0,x-1),end=yy*w+Math.min(w-1,x+1);q<=end;q++){
+     if(ink[q]===1){ink[q]=2;queue[tail++]=q}
+    }
+   }
+  }
+  const rw=right-left+1,rh=bottom-top+1
+  const length=Math.max(rw,rh)/ppm,width=Math.min(rw,rh)/ppm
+  const density=tail/(rw*rh)
+  const glyph=length<.65&&width<.56
+  let furniture=false
+  if(!glyph&&length<=3.65&&width>=.34&&width<=2.45){
+   const cx=(left+right)>>1,cy=(top+bottom)>>1
+   // An isolated small floor plan can itself resemble a piece of furniture.
+   function outside(x,y,dx,dy){
+    for(;x>=0&&y>=0&&x<w&&y<h;x+=dx,y+=dy)if(ink[y*w+x])return 1
+    return 0
+   }
+   const surrounded=insideRoom||outside(left-1,cy,-1,0)+outside(right+1,cy,1,0)+outside(cx,top-1,0,-1)+outside(cx,bottom+1,0,1)>=3
+   if(surrounded){
+    // Preserve long narrow wall sections, including hatched cores.
+    furniture=width>=.44&&length/width<=6.5||length/width<2.55||density<.23&&length/width<=4
+   }
+  }
+  if(glyph||furniture){
+   for(let j=0;j<tail;j++)omit[queue[j]]=1
+   if(furniture&&length>=.85)shapes.push({left,right,top,bottom})
+  }
+ }
+ // Suppress narrow rails and headboards immediately alongside a detected
+ // furniture outline, without erasing the room wall behind it.
+ if(insideRoom&&shapes.length){
+  const gap=Math.max(2,.075*ppm)
+  for(const b of shapes.slice(0,250)){
+   for(const vertical of [false,true]){
+    const a=vertical?b.top:b.left,end=vertical?b.bottom:b.right
+    if(end-a<.8*ppm)continue
+    for(const sign of [-1,1]){
+     const edge=vertical?(sign<0?b.left:b.right):(sign<0?b.top:b.bottom)
+     const stride=vertical?w:1,step=vertical?1:w
+     let first=0,last=0
+     for(let d=1;d<=gap+.24*ppm;d++){
+      const v=edge+d*sign
+      if(v<0||v>=(vertical?w:h))break
+      let hits=0
+      for(let u=a;u<=end;u++)if(ink[u*stride+v*step]&&!omit[u*stride+v*step])hits++
+      if(hits<(end-a)*.86){if(first)break;continue}
+      if(!first)first=d
+      last=d
+     }
+     if(!first||first>gap||last-first>.23*ppm)continue
+     const mid=edge+sign*((first+last)>>1),pad=Math.ceil(.09*ppm)
+     if(a>=pad&&ink[(a-pad)*stride+mid*step]||end+pad<(vertical?h:w)&&ink[(end+pad)*stride+mid*step])continue
+     for(let d=first;d<=last;d++)for(let u=a;u<=end;u++)omit[u*stride+(edge+d*sign)*step]=1
+    }
+   }
+  }
+ }
+ return omit
+}
+
 async function readPlan(file){
  const bytes=await file.arrayBuffer()
  let doc,pdf
@@ -1673,13 +1781,17 @@ async function readPlan(file){
   const labels=[]
   for(const t of text){
    const name=t.str.trim()
+   if(/가구|소파|쇼파|식탁|책상|의자|붙박이|수납|침대|거실장|주방장|싱크|옷장|냉장고|bedside|furniture|cabinet|desk|sofa|chair|table/i.test(name))continue
    if(!/(실|방|존|공간|부엌|주방|거실|침실|욕실|현관|창고|복도|홀|서재|로비|발코니|화장|오픈|보이드|room|kitchen|office|bath|void)/i.test(name)||name.length>30)continue
    const [x,y]=viewport.convertToViewportPoint(t.transform[4],t.transform[5])
    labels.push({name,x:x+t.width*scale/2,y:y-t.height*scale/2,skip:/오픈|보이드|void/i.test(name)})
   }
-  const rooms=segment(pen,sheet.width,sheet.height,labels,width)
+  const clean=await analysisPage(doc,page,viewport,pen,text.length>0)
+  const rooms=segment(clean,sheet.width,sheet.height,labels,width)
+  const src=sheet.toDataURL('image/png')
+  const analysis=clean===pen?'':clean.canvas.toDataURL('image/png')
   const corners=await vectorCorners(pdf,page,viewport).catch(()=>[])
-  return {rooms,width,ratio,corners,src:sheet.toDataURL('image/png')}
+  return {rooms,width,ratio,corners,src,analysis:analysis===src?'':analysis}
  }finally{await doc.destroy()}
 }
 // Remove isolated drafting axes on a separate analysis mask. Never alter the displayed drawing.
@@ -1823,7 +1935,7 @@ function axisMask(raw,w,h,ppm){
 function segment(pen,w,h,labels,width,raster=false){
  const step=4,W=Math.floor(w/step),H=Math.floor(h/step),N=W*H
  const raw=pen.getImageData(0,0,w,h).data
- const omit=axisMask(raw,w,h,w/width)
+ const omit=drawingMask(raw,w,h,w/width)
  const walls=new Uint8Array(N),owner=new Int32Array(N),queue=new Int32Array(N)
  for(let i=0;i<N;i++){
   const x=i%W*step,y=Math.floor(i/W)*step
@@ -1934,10 +2046,10 @@ function pick(project,dropped){
   try{
    project=/\.json$/i.test(f.name)||f.type==='application/json'||(await f.slice(0,64).text()).trimStart().startsWith('{')
    stage=project?'프로젝트 형식 확인':'도면 형식 확인'
-   let next,src,img=null
+   let next,src,img=null,analysis='',filtered=null
    if(project){
     const data=JSON.parse(await f.text())
-    next=data.state;src=data.source
+    next=data.state;src=data.source;analysis=data.analysis||''
     if(!Array.isArray(next.corners)||!next.corners.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))next.corners=[]
     next.rooms??=[];next.active=-1
     if(!Array.isArray(next.rooms)||!next.rooms.every(r=>typeof r.name==='string'&&(r.targetLux==null||(Number.isFinite(r.targetLux)&&r.targetLux>=0))&&r.points.every(p=>p.length===2&&p.every(Number.isFinite))&&valid(r.points)))throw Error()
@@ -1949,7 +2061,7 @@ function pick(project,dropped){
     $("hint").textContent="PDF 분석 중…"
     const plan=await readPlan(f)
     if(!plan){$('hint').textContent='PDF 열기를 취소했습니다.';return}
-    src=plan.src
+    src=plan.src;analysis=plan.analysis
     next={...state,rooms:plan.rooms,corners:plan.corners,active:-1,width:plan.width,ratio:plan.ratio,lights:[],probe:[plan.width/2,plan.width*plan.ratio/2]}
    }else{
     src=await new Promise((resolve,reject)=>{
@@ -1959,6 +2071,11 @@ function pick(project,dropped){
    if(src){
     if(!/^data:image\/(png|jpeg|webp);base64,/.test(src))throw Error()
     stage='이미지 표시';img=new Image();img.src=src;await img.decode()
+    if(analysis){
+     if(typeof analysis!=='string'||!analysis.startsWith('data:image/png;base64,'))throw Error('분석 이미지 형식 오류')
+     filtered=new Image();filtered.src=analysis;await filtered.decode()
+     if(filtered.width!==img.width||filtered.height!==img.height)throw Error('분석 이미지 크기 오류')
+    }
    }
    if(!next){
     const width=Number(prompt('여백을 포함한 이미지 전체 가로 길이 (m). 나중에 축척 도구로 조정할 수 있어요.','10'))
@@ -1967,7 +2084,7 @@ function pick(project,dropped){
     next={...state,corners:[],rooms:[],active:-1,width,ratio,probe:[width/2,width*ratio/2],lights:[],groups:{A:true,B:true,C:true}}
    }
    if(!document.body.classList.contains('start')&&!confirm('현재 작업을 닫고 새 파일을 열까요?')){$('hint').textContent='열기를 취소했습니다.';return}
-   document.body.classList.remove('start');resetView();image=img;source=src;state=next;historyList=[];selected=next.lights.length?0:-1
+   document.body.classList.remove('start');resetView();image=img;source=src;analysisImage=filtered;state=next;historyList=[];selected=next.lights.length?0:-1
    $('title').textContent=f.name
    dirty=true;setMode(!state.rooms.length?'room':selected<0?'edit':'select');sync();if(!project&&next.rooms.length)$('guide').textContent=next.rooms.length+'개 후보 · 주황색 사각형에 스냅 · Alt로 일시 해제'
   }catch(error){console.error(error)
@@ -2009,13 +2126,13 @@ function detect(){
  const c=document.createElement('canvas');c.width=W;c.height=Y
  const p=c.getContext('2d')
  p.fillStyle='#fff';p.fillRect(0,0,W,Y)
- p.drawImage(image,-x0*unit,-y0*unit,state.width*unit,depth()*unit)
+ p.drawImage(analysisImage||image,-x0*unit,-y0*unit,state.width*unit,depth()*unit)
  // Clip just inside the room to avoid merging internal components into the perimeter.
  p.globalCompositeOperation='destination-in';p.beginPath()
  room.points.forEach(([x,y])=>p.lineTo((x-x0)*unit,(y-y0)*unit));p.closePath();p.fill()
  p.globalCompositeOperation='destination-out';p.lineWidth=Math.max(3,.09*unit);p.stroke()
  const pixels=p.getImageData(0,0,W,Y).data
- const omit=axisMask(pixels,W,Y,unit)
+ const omit=drawingMask(pixels,W,Y,unit,true)
  const bits=new Uint8Array(W*Y),seen=new Uint8Array(W*Y),queue=new Int32Array(W*Y)
  for(let i=0;i<bits.length;i++)bits[i]=!omit[i]&&pixels[4*i+3]>180&&pixels[4*i]+pixels[4*i+1]+pixels[4*i+2]<633
  const result=[]
@@ -2396,7 +2513,7 @@ function findRooms(){
  if(c.width<40||c.height<40)return false
  const p=c.getContext('2d',{willReadFrequently:true})
  p.fillStyle='white';p.fillRect(0,0,c.width,c.height)
- p.drawImage(image,0,0,c.width,c.height)
+ p.drawImage(analysisImage||image,0,0,c.width,c.height)
  const rooms=segment(p,c.width,c.height,[],state.width,true)
  if(!rooms.length)return false
  snapshot();state.rooms=rooms;state.active=-1;setMode('edit');sync()

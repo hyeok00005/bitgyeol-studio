@@ -10,6 +10,18 @@ body.start header,body.start main,body:not(.start) #landing{display:none}
 #drop b{font-size:20px}#drop small{font-weight:400}
 #drop i{font-style:normal;color:#e46226;font-size:32px}
 #drop span{background:#232a32;color:white;padding:12px 26px;border-radius:9px;margin-top:10px}
+@media(min-width:801px){
+ body:not(.start){height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+ main{min-height:0;grid-template-rows:minmax(0,1fr)}
+ aside,article{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+ aside{scrollbar-gutter:stable;padding:18px 14px}
+ article{display:flex;flex-direction:column;padding-block:14px}
+ article>*{flex:none}
+ article>.drawing{flex:1 0 200px}
+ canvas{position:absolute;inset:0;height:100%}
+ #hint{margin:6px 0}
+}
+@media(max-width:800px){aside{max-height:55dvh;overflow-y:auto;overscroll-behavior:contain}}
 </style>
 <body class="start"><section id="landing"><button id="drop"><i aria-hidden="true">↑</i><b>파일을 여기에 놓으세요</b><small>PDF · PNG · JPG · WebP · 빛결 JSON</small><span id="browse">파일 선택</span></button></section>
 <header><strong><span>☀</span> 빛결</strong><small>조명 스튜디오</small>
@@ -19,7 +31,7 @@ body.start header,body.start main,body:not(.start) #landing{display:none}
 <nav id="tools"><button data-mode="select" class="active">↖ 선택 · 이동</button><button data-mode="edit">경계 수정</button><button data-mode="room">⬡ 실 그리기</button><button data-mode="add">＋ 조명 배치</button><button data-mode="probe">⊕ 조도 측정</button><button data-mode="scale">↔ 축척</button><button id="undo">↶ 실행 취소</button><button class="push" id="export">PNG 내보내기</button></nav>
 <div class="row"><h2 id="title">예제 평면</h2><h2 class="push" id="count"></h2></div>
 <div class="row" style="margin-bottom:12px"><select id="room" aria-label="실 선택" style="width:170px"></select><button id="finish">영역 완성</button><button id="rename">이름 변경</button><button id="erase">영역 삭제</button><small id="guide"></small></div>
-<div style="position:relative"><span id="snapMark" hidden style="position:absolute;pointer-events:none;border:2px solid #ff5114;background:#fff5;box-shadow:0 0 0 2px white;width:13px;height:13px;transform:translate(-50%,-50%);z-index:1"></span><canvas id="plan" aria-label="평면도 조명 작업 영역"></canvas></div>
+<div class="drawing" style="position:relative"><span id="snapMark" hidden style="position:absolute;pointer-events:none;border:2px solid #ff5114;background:#fff5;box-shadow:0 0 0 2px white;width:13px;height:13px;transform:translate(-50%,-50%);z-index:1"></span><canvas id="plan" aria-label="평면도 조명 작업 영역"></canvas></div>
 <footer><button id="snap" class="active" aria-pressed="true" title="Alt를 누르면 일시 해제">코너 스냅</button><button id="fit" title="전체 도면 보기">전체 보기</button><b id="zoom"></b><small>Ctrl + 휠 확대·축소 · 휠 버튼 드래그 이동</small><button id="heat">히트맵 켜짐</button>0 <div class="scale"></div> 800+ lx <span class="push" id="size"></span></footer>
 <p id="hint"></p>
 </article>
@@ -832,6 +844,7 @@ $('landing').ondrop=e=>{
 }
 $('upload').onclick=()=>pick(false)
 $('open').onclick=()=>pick(true)
+new ResizeObserver(()=>{if(canvas.clientWidth&&canvas.clientHeight)draw()}).observe(canvas)
 window.onresize=()=>{if(!document.body.classList.contains('start'))draw()}
 async function checkRevision(){
  if(checking||document.hidden)return

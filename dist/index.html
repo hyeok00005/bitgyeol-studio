@@ -623,10 +623,26 @@ body.comparing #study{position:absolute;inset:0;width:100%;height:100dvh;max-hei
    <div class="tab-pane active" data-pane="auto">
     <div class="card">
      <h2>조명 자동 배치</h2>
-     <label for="autoKind" style="margin-top:4px">주 조명</label>
+     <label for="buildingType" style="margin-top:4px">건물 용도</label>
+     <select id="buildingType">
+      <option value="residential">주거 (주택·아파트)</option>
+      <option value="office">업무·교육 (오피스·학교)</option>
+      <option value="commercial">상업·문화 (카페·매장·전시)</option>
+      <option value="industrial">산업·창고</option>
+     </select>
+     <label for="roomPattern" style="margin-top:8px">선택 실 배치 패턴</label>
+     <select id="roomPattern">
+      <option value="auto">자동 추론 (용도·실이름·형태)</option>
+      <option value="linear_downlight">줄조명 + 대칭 다운라이트</option>
+      <option value="grid">모듈 그리드 (균일형)</option>
+      <option value="accent">상업·연출형 (벽면+펜던트)</option>
+      <option value="corridor">선형 1열형 (복도·동선)</option>
+      <option value="center">중앙 단독형 (메인 1등+외곽)</option>
+     </select>
+     <label for="autoKind" style="margin-top:8px">주 조명</label>
      <select id="autoKind"></select>
      <button class="catalogBtn" id="pickAuto"><span>종류별 조명 찾기</span><span>›</span></button>
-     <p>수동 조명을 유지하고 목표 조도, 빛의 고른 정도, 조명 수를 비교해 배치합니다.</p>
+     <p>건물 용도·실 이름·형태에 맞는 표준 시공 패턴을 대칭 배치하고, 조도는 간격과 밝기로 맞춥니다.</p>
      <div class="btn-grid">
       <button id="studyOpen" style="grid-column:1/-1">다음 단계 · 배치안 비교 →</button>
       <button class="dark" id="allLights">전체 실 배치</button>
@@ -864,7 +880,7 @@ $('closePick').onclick=()=>$('picker').close()
 function rectangle(name,x,y,w,h){
  return {name,points:[[x,y],[x+w,y],[x+w,y+h],[x,y+h]]}
 }
-let state={rooms:[rectangle('거실',0,0,6,7),rectangle('침실',6,0,4,3.5),rectangle('서재',6,3.5,4,3.5)],active:-1,width:10,ratio:.7,height:2.6,plane:.8,probe:[5,3.5],groups:{A:true,B:true,C:true},
+let state={rooms:[rectangle('거실',0,0,6,7),rectangle('침실',6,0,4,3.5),rectangle('서재',6,3.5,4,3.5)],active:-1,buildingType:'residential',width:10,ratio:.7,height:2.6,plane:.8,probe:[5,3.5],groups:{A:true,B:true,C:true},
  lights:[lamp(1.5,1.6),lamp(4.3,1.6),lamp(1.5,4.9),lamp(4.3,4.9),lamp(7.9,1.7,'B'),lamp(7.9,5.2,'C')]}
 let selected=0,mode='select',heat=true,historyList=[],drag=null,start=null,image=null,source='',analysisImage=null,dirty=true
 let left,topEdge,unit,zoom=1,offsetX=0,offsetY=0,pan=null
@@ -1086,7 +1102,7 @@ function rebuild(fn){
   if(mix.size){
    const info=document.createElement('small')
    info.style.cssText='display:block;margin-top:5px;line-height:1.5'
-   info.textContent=(mix.size>1?recipe(state.rooms[index]).zone+' · ':'')+[...mix].map(([name,n])=>name+' × '+n).join(' + ')
+   info.textContent=recipe(state.rooms[index]).zone+' · '+[...mix].map(([name,n])=>name+' × '+n).join(' + ')
    button.append(info)
   }
   button.classList.toggle('active',state.active===index)
@@ -1096,55 +1112,296 @@ function rebuild(fn){
  if(!layers.length)$('stats').textContent='실 그리기로 분석할 영역을 지정하세요.'
  dirty=false
 }
-function grid(room,index,pitch,existing,inset=.5){
+const PATTERN_LABELS={
+ auto:'자동 추론',
+ linear_downlight:'줄조명 + 대칭 다운라이트',
+ grid:'모듈 그리드 (균일형)',
+ accent:'상업·연출형',
+ corridor:'선형 1열형',
+ center:'중앙 단독형'
+}
+function roomFrame(room){
  const points=room.points
- let longest=0,angle=0
+ let longest=0,angle=0,area2=0
  points.forEach(([x,y],i)=>{
   const [u,v]=points[(i+1)%points.length]
+  area2+=x*v-y*u
   const length=Math.hypot(u-x,v-y)
   if(length>longest){longest=length;angle=Math.atan2(v-y,u-x)}
  })
- const c=Math.cos(angle),s=Math.sin(angle)
- const xs=points.map(([x,y])=>x*c+y*s),ys=points.map(([x,y])=>y*c-x*s)
- const left=Math.min(...xs),bottom=Math.min(...ys)
- const w=Math.max(...xs)-left,h=Math.max(...ys)-bottom
- const cols=Math.max(1,Math.min(Math.max(1,Math.floor(w/.6)),Math.floor(w/pitch+.5))),rows=Math.max(1,Math.min(Math.max(1,Math.floor(h/.6)),Math.floor(h/pitch+.5)))
- if(cols*rows>5000)throw Error('배치 수가 너무 많습니다. 도면 축척과 목표 조도를 확인하세요.')
- const result=[]
- const pos=(j,n,size)=>{
-  if(n===1)return size/2
-  const margin=Math.max(.3,size*inset/n)
-  return margin+j*(size-2*margin)/(n-1)
+ // Snap nearly orthogonal edges for clean axis alignment.
+ const snap=Math.round(angle/(Math.PI/2))*(Math.PI/2)
+ if(Math.abs(angle-snap)<.035)angle=snap
+ let c=Math.cos(angle),s=Math.sin(angle)
+ let xs=points.map(([x,y])=>x*c+y*s),ys=points.map(([x,y])=>y*c-x*s)
+ let left=Math.min(...xs),bottom=Math.min(...ys)
+ let w=Math.max(...xs)-left,h=Math.max(...ys)-bottom
+ if(h>w+1e-6){
+  angle+=Math.PI/2
+  c=Math.cos(angle);s=Math.sin(angle)
+  xs=points.map(([x,y])=>x*c+y*s);ys=points.map(([x,y])=>y*c-x*s)
+  left=Math.min(...xs);bottom=Math.min(...ys)
+  w=Math.max(...xs)-left;h=Math.max(...ys)-bottom
  }
- for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
-  const u=left+pos(i,cols,w),v=bottom+pos(j,rows,h)
-  const x=u*c-v*s,y=u*s+v*c
-  if(locate(x,y)!==index||existing.some(l=>Math.hypot(l.x-x,l.y-y)<.6))continue
-  let edge=Infinity
-  points.forEach(([a,b],k)=>{
-   const end=points[(k+1)%points.length],dx=end[0]-a,dy=end[1]-b
-   const t=clamp(((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1),1)
-   edge=Math.min(edge,Math.hypot(x-a-t*dx,y-b-t*dy))
-  })
-  if(room.structures?.some(b=>Math.hypot(Math.max(0,b.x-x,x-b.x-b.w),Math.max(0,b.y-y,y-b.y-b.h))<.3))continue
-  if(edge>=.3-1e-8)result.push({x,y,edge,center:Math.hypot(u-left-w/2,v-bottom-h/2)})
- }
- return result
+ // Normalize angle to [-pi/2, pi/2)
+ angle=((angle+Math.PI/2)%Math.PI+Math.PI)%Math.PI-Math.PI/2
+ c=Math.cos(angle);s=Math.sin(angle)
+ xs=points.map(([x,y])=>x*c+y*s);ys=points.map(([x,y])=>y*c-x*s)
+ left=Math.min(...xs);bottom=Math.min(...ys)
+ w=Math.max(...xs)-left;h=Math.max(...ys)-bottom
+ const area=Math.abs(area2)/2
+ const aspect=w/Math.max(.1,h)
+ const toWorld=(u,v)=>[u*c-v*s,u*s+v*c]
+ return {angle,c,s,left,bottom,w,h,cx:left+w/2,cy:bottom+h/2,area,aspect,toWorld}
 }
-// Initial design targets, overridable per room. Positions are inferred from geometry only.
+function edgeClearance(points,x,y){
+ let edge=Infinity
+ points.forEach(([a,b],k)=>{
+  const end=points[(k+1)%points.length],dx=end[0]-a,dy=end[1]-b
+  const t=clamp(((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1),1)
+  edge=Math.min(edge,Math.hypot(x-a-t*dx,y-b-t*dy))
+ })
+ return edge
+}
+function validSite(room,index,x,y,existing,minEdge=.5,minGap=.55){
+ if(locate(x,y)!==index)return false
+ if(existing.some(l=>Math.hypot(l.x-x,l.y-y)<minGap))return false
+ if(room.structures?.some(b=>Math.hypot(Math.max(0,b.x-x,x-b.x-b.w),Math.max(0,b.y-y,y-b.y-b.h))<.3))return false
+ return edgeClearance(room.points,x,y)>=minEdge-1e-6
+}
+function symmetricPositions(start,span,n,margin){
+ if(n<=1)return [start+span/2]
+ const m=Math.min(margin,span*.42)
+ const usable=Math.max(0,span-2*m)
+ return Array.from({length:n},(_,k)=>start+m+k*usable/(n-1))
+}
+function linearSegmentLen(kind){
+ if(/1200/.test(kind))return 1.2
+ if(/600/.test(kind))return .6
+ return .9
+}
+// 3-stage recognition: buildingType -> room name dictionary -> geometry fallback -> per-room override.
 function recipe(room){
- const name=room.name.replace(/\s/g,'')
+ const name=(room.name||'').replace(/\s/g,'')
+ const building=state.buildingType||'residential'
+ const frame=roomFrame(room)
+ const highCeiling=state.height>=3.8
  const profiles=[
-  [/주방|부엌|조리|kitchen/i,400,'면조명 · 정사각 600','라인 조명 · 슬림 600 mm','벽면 작업대 쪽'],
-  [/서재|공부|사무|교실|작업|office|study/i,500,'면조명 · 정사각 600','라인 조명 · 와이드 1200 mm','외곽 보강'],
-  [/식당|다이닝|dining/i,300,'확산 3″','펜던트 · 콘','중앙 집중'],
-  [/침실|안방|작은방|아이방|bedroom/i,150,'직부등 · 원형 대형','확산 2″','외곽 보강'],
-  [/화장실|욕실|세면|bath/i,200,'직부등 · 원형 소형','라인 조명 · 슬림 600 mm','벽면 쪽'],
-  [/현관|복도|계단|창고|corridor/i,100,'확산 2.5″','FL-35','중앙 집중'],
-  [/거실|라운지|living/i,200,'직부등 · 원형 대형','확산 2.5″','외곽 보강']
+  [/거실|라운지|로비|living|lounge|lobby/i,
+   building==='commercial'?{lux:250,pattern:'accent',main:'펜던트 · 글로브',accent:'레일 조명 · 와이드 스폿'}:
+   {lux:200,pattern:'linear_downlight',main:'라인 조명 · 와이드 1200 mm',accent:'확산 2.5″'}],
+  [/주방|부엌|조리|kitchen/i,{lux:400,pattern:'linear_downlight',main:'라인 조명 · 슬림 600 mm',accent:'확산 2.5″'}],
+  [/서재|공부|사무|오피스|교실|강의실|회의실|연구실|작업|병원|진료|도서관|office|study|class|meeting|lab/i,{lux:500,pattern:'grid',main:'면조명 · 정사각 600',accent:'라인 조명 · 와이드 1200 mm'}],
+  [/식당|다이닝|카페|매장|상가|리테일|전시|갤러리|카운터|dining|cafe|shop|retail|gallery/i,{lux:300,pattern:'accent',main:'펜던트 · 콘',accent:'레일 조명 · 와이드 스폿'}],
+  [/침실|안방|작은방|아이방|객실|bedroom|hotel/i,
+   frame.area>=14?{lux:150,pattern:'linear_downlight',main:'라인 조명 · 와이드 1200 mm',accent:'확산 2″'}:
+   {lux:150,pattern:'center',main:'직부등 · 원형 대형',accent:'확산 2″'}],
+  [/화장실|욕실|세면|파우더|bath|toilet|wc/i,{lux:200,pattern:'center',main:'직부등 · 원형 소형',accent:'라인 조명 · 슬림 600 mm'}],
+  [/현관|복도|계단|통로|발코니|corridor|hallway|entry|stair/i,{lux:100,pattern:'corridor',main:'확산 2.5″',accent:'라인 조명 · 슬림 600 mm'}],
+  [/창고|기계실|드레스룸|다용도|주차|storage|utility|closet|parking/i,
+   frame.area>=25||building==='industrial'?{lux:150,pattern:'grid',main:'라인 조명 · 와이드 1200 mm',accent:'면조명 · 정사각 600'}:
+   {lux:120,pattern:'center',main:'직부등 · 원형 소형',accent:'확산 2.5″'}]
  ]
- const [,lux,main,accent,zone]=profiles.find(([re])=>re.test(name))||[null,300,'면조명 · 정사각 300','확산 2.5″','외곽 보강']
- return {lux,main,accent,zone}
+ const matched=profiles.find(([re])=>re.test(name))
+ let spec
+ if(matched){
+  spec={...matched[1],inferred:'실 이름'}
+ }else if(Math.min(frame.w,frame.h)<=2.2&&frame.aspect>=2.3){
+  spec={lux:100,pattern:'corridor',main:'확산 2.5″',accent:'라인 조명 · 슬림 600 mm',inferred:'기하학(협소·선형)'}
+ }else if(frame.area<=8){
+  spec={lux:150,pattern:'center',main:'직부등 · 원형 소형',accent:'확산 2″',inferred:'기하학(소형)'}
+ }else{
+  const byBuilding={
+   residential:{lux:200,pattern:'linear_downlight',main:'라인 조명 · 와이드 1200 mm',accent:'확산 2.5″'},
+   office:{lux:500,pattern:'grid',main:'면조명 · 정사각 600',accent:'라인 조명 · 와이드 1200 mm'},
+   commercial:{lux:300,pattern:'accent',main:'펜던트 · 콘',accent:'레일 조명 · 와이드 스폿'},
+   industrial:{lux:200,pattern:'grid',main:'라인 조명 · 와이드 1200 mm',accent:'면조명 · 정사각 600'}
+  }
+  spec={...(byBuilding[building]||byBuilding.residential),inferred:'건물 용도·기하학'}
+ }
+ if(room.layoutPattern&&room.layoutPattern!=='auto'&&PATTERN_LABELS[room.layoutPattern]){
+  const p=room.layoutPattern
+  const defaultsByPattern={
+   linear_downlight:{main:'라인 조명 · 와이드 1200 mm',accent:'확산 2.5″'},
+   grid:{main:'면조명 · 정사각 600',accent:'라인 조명 · 와이드 1200 mm'},
+   accent:{main:'펜던트 · 콘',accent:'레일 조명 · 와이드 스폿'},
+   corridor:{main:'확산 2.5″',accent:'라인 조명 · 슬림 600 mm'},
+   center:{main:'직부등 · 원형 대형',accent:'확산 2.5″'}
+  }
+  spec={...spec,...defaultsByPattern[p],pattern:p,inferred:'직접 선택'}
+ }
+ if(highCeiling){
+  if(/확산/.test(spec.accent))spec.accent='핀 스폿 3″'
+  if(/확산/.test(spec.main))spec.main='레일 조명 · 와이드 스폿'
+ }
+ return {...spec,zone:PATTERN_LABELS[spec.pattern]||spec.pattern}
+}
+function makeFixture(x,y,kind,group,choice,yaw=0){
+ const base={...lamp(x,y,group),...preset(kind),kind,auto:true,mainChoice:choice}
+ if(yaw)base.yaw=yaw
+ return base
+}
+function buildArchetypeCandidates(room,index,profile,keep,group,choice){
+ const frame=roomFrame(room)
+ const {angle,left,bottom,w,h,cx,cy,aspect,toWorld}=frame
+ const pat=profile.pattern
+ const choiceCat=byName.get(choice)?.category||''
+ const candidates=[]
+ const addCandidate=(list,minEdge=.5)=>{
+  const kept=[]
+  for(const l of list){
+   if(validSite(room,index,l.x,l.y,keep,minEdge,.45))kept.push(l)
+  }
+  if(kept.length)candidates.push(kept)
+ }
+ const linearLine=(v,segKind,count,marginU)=>{
+  const len=linearSegmentLen(segKind)
+  const total=count*len
+  const usable=Math.max(0,w-2*marginU)
+  const startU=count===1?cx:left+(w-Math.min(total,usable))/2+len/2
+  const step=count===1?0:total<=usable?len:Math.max(.55,(usable-len)/(count-1))
+  const out=[]
+  for(let k=0;k<count;k++){
+   const u=count===1?cx:total<=usable?left+(w-total)/2+(k+.5)*len:left+marginU+len/2+k*step
+   const [x,y]=toWorld(u,v)
+   out.push(makeFixture(x,y,segKind,group,choice,angle))
+  }
+  return out
+ }
+ if(pat==='linear_downlight'){
+  const linKind=choiceCat==='라인 조명'?choice:(w<2.4?'라인 조명 · 슬림 600 mm':'라인 조명 · 와이드 1200 mm')
+  const dlKind=choiceCat==='다운라이트'?choice:profile.accent
+  const segLen=linearSegmentLen(linKind)
+  const marginU=Math.max(.55,Math.min(.9,w*.14))
+  const maxSegs=Math.max(1,Math.min(8,Math.floor(Math.max(.6,w-2*marginU)/segLen)))
+  const segCounts=[...new Set([Math.max(1,maxSegs-1),maxSegs,Math.min(8,maxSegs+1)].filter(n=>n>=1&&n*segLen<=w-.7))]
+  if(!segCounts.length)segCounts.push(1)
+  const rowOffsets=h>=3.4?[Math.max(.65,Math.min(1.25,h*.22)),Math.max(.65,Math.min(1.5,h*.27))]:[Math.max(.55,h*.25)]
+  for(const segs of segCounts){
+   // Variant A: 2 parallel continuous linear runs (pure architectural linear)
+   if(h>=2.2){
+    for(const off of rowOffsets){
+     const runs=[...linearLine(bottom+off,linKind,segs,marginU),...linearLine(bottom+h-off,linKind,segs,marginU)]
+     addCandidate(runs,.45)
+     // Variant B: 2 parallel linear runs + centered symmetric downlight row
+     for(const dn of [2,3,4]){
+      if(w/dn<1.0)continue
+      const dls=symmetricPositions(left,w,dn,Math.max(.7,w/(dn*2))).map(u=>{
+       const [x,y]=toWorld(u,cy);return makeFixture(x,y,dlKind,group,choice,0)
+      })
+      addCandidate([...runs,...dls],.45)
+     }
+    }
+   }
+   // Variant C: 1 central linear run + 2 symmetric outer downlight rows
+   const centerRun=linearLine(cy,linKind,segs,marginU)
+   addCandidate(centerRun,.45)
+   if(h>=2.4){
+    const dlOff=Math.max(.6,Math.min(.95,h*.18))
+    for(const dn of [2,3,4,5]){
+     if(w/dn<.9)continue
+     const dls=[]
+     for(const v of [bottom+dlOff,bottom+h-dlOff]){
+      for(const u of symmetricPositions(left,w,dn,Math.max(.65,w/(dn*2)))){
+       const [x,y]=toWorld(u,v);dls.push(makeFixture(x,y,dlKind,group,choice,0))
+      }
+     }
+     addCandidate([...centerRun,...dls],.45)
+    }
+   }
+  }
+ }else if(pat==='grid'){
+  const unitKind=choice||profile.main
+  const isLin=byName.get(unitKind)?.category==='라인 조명'
+  const minStep=isLin?Math.max(1.2,linearSegmentLen(unitKind)):.9
+  const maxC=Math.max(1,Math.min(10,Math.floor((w-.4)/minStep)))
+  const maxR=Math.max(1,Math.min(10,Math.floor((h-.4)/.9)))
+  for(let cols=1;cols<=maxC;cols++){
+   for(let rows=1;rows<=maxR;rows++){
+    if(cols*rows>64)continue
+    for(const inset of [.45,.32]){
+     const mU=Math.max(.55,w*inset/cols),mV=Math.max(.55,h*inset/rows)
+     const pts=[]
+     for(const u of symmetricPositions(left,w,cols,mU)){
+      for(const v of symmetricPositions(bottom,h,rows,mV)){
+       const [x,y]=toWorld(u,v)
+       pts.push(makeFixture(x,y,unitKind,group,choice,angle))
+      }
+     }
+     addCandidate(pts,.45)
+    }
+   }
+  }
+ }else if(pat==='accent'){
+  const centerKind=choice||profile.main
+  const wallKind=profile.accent
+  const wallOff=Math.max(.55,Math.min(.85,h*.18))
+  const cCounts=w>=5?[2,3,4]:w>=2.8?[1,2,3]:[1,2]
+  const wCounts=w>=5?[3,4,5,6]:w>=2.8?[2,3,4]:[2,3]
+  for(const cn of cCounts){
+   const centerPts=symmetricPositions(left,w,cn,Math.max(.75,w/(cn*2))).map(u=>{
+    const [x,y]=toWorld(u,cy);return makeFixture(x,y,centerKind,group,choice,angle)
+   })
+   addCandidate(centerPts,.45)
+   if(h>=2.2){
+    for(const wn of wCounts){
+     const wallPts=[]
+     for(const v of [bottom+wallOff,bottom+h-wallOff]){
+      for(const u of symmetricPositions(left,w,wn,Math.max(.6,w/(wn*2)))){
+       const [x,y]=toWorld(u,v);wallPts.push(makeFixture(x,y,wallKind,group,choice,angle))
+      }
+     }
+     addCandidate([...centerPts,...wallPts],.45)
+    }
+   }
+  }
+ }else if(pat==='corridor'){
+  const kind=choice||profile.main
+  const isLin=byName.get(kind)?.category==='라인 조명'
+  const minPitch=isLin?Math.max(.65,linearSegmentLen(kind)):.85
+  const maxN=Math.max(1,Math.min(12,Math.floor(Math.max(.8,w-.6)/minPitch)))
+  for(let n=1;n<=maxN;n++){
+   const margin=Math.max(.55,Math.min(1.1,w/(n*2)))
+   const pts=symmetricPositions(left,w,n,margin).map(u=>{
+    const [x,y]=toWorld(u,cy);return makeFixture(x,y,kind,group,choice,angle)
+   })
+   addCandidate(pts,.35)
+  }
+ }else{
+  // 'center': strictly 1 central main light (or 2 symmetric only for long rooms) + optional symmetric outer downlights
+  const mainKind=choice||profile.main
+  const dlKind=profile.accent
+  const mainCounts=aspect>=1.75&&w>=4.5?[1,2]:[1]
+  for(const mc of mainCounts){
+   const mains=symmetricPositions(left,w,mc,w*.28).map(u=>{
+    const [x,y]=toWorld(u,cy);return makeFixture(x,y,mainKind,group,choice,angle)
+   })
+   addCandidate(mains,.35)
+   if(w>=1.8&&h>=1.8){
+    const offU=Math.max(.45,Math.min(.95,w*.18)),offV=Math.max(.45,Math.min(.95,h*.18))
+    for(const cols of w>=4.5?[2,3,4]:[2,3]){
+     const dls=[]
+     for(const v of [bottom+offV,bottom+h-offV]){
+      for(const u of symmetricPositions(left,w,cols,offU)){
+       const [x,y]=toWorld(u,v)
+       if(mains.every(m=>Math.hypot(m.x-x,m.y-y)>=.65))dls.push(makeFixture(x,y,dlKind,group,choice,0))
+      }
+     }
+     if(dls.length)addCandidate([...mains,...dls],.38)
+    }
+   }
+  }
+ }
+ // Fallback for unusually tight/L-shaped rooms if strict clearance filtered everything out
+ if(!candidates.length){
+  const [x,y]=toWorld(cx,cy)
+  if(locate(x,y)===index)candidates.push([makeFixture(x,y,choice||profile.main,group,choice,angle)])
+  else{
+   const p=room.points.reduce((a,b)=>[a[0]+b[0]/room.points.length,a[1]+b[1]/room.points.length],[0,0])
+   candidates.push([makeFixture(p[0],p[1],choice||profile.main,group,choice,angle)])
+  }
+ }
+ return candidates
 }
 // Compare layouts on the same work-plane samples. Values are in fractions of the target.
 function evaluateLayout(fixtures,samples,base,needed,target,budget){
@@ -1211,12 +1468,9 @@ function evaluateLayout(fixtures,samples,base,needed,target,budget){
 function mixRoom(i,need,keep,group,choice,policy=-1,economyCount=0){
  const room=state.rooms[i],profile=recipe(room)
  const {x0,y0,w,h,average}=layers[i],target=need+average
- const main=choice||(Math.min(w,h)<1.6&&profile.lux===100?'FL-55':profile.main)
- const accent=main===profile.accent?profile.main:profile.accent
- const primary=preset(main),secondary=preset(accent)
+ const primary=preset(choice||profile.main),secondary=preset(profile.accent)
  const manual=prepare(keep.filter(l=>locate(l.x,l.y)===i))
  const existing=(x,y)=>manual.reduce((v,f)=>v+f(x,y),0)
- const central=profile.zone.startsWith('중앙')
  const samples=[]
  const nx=Math.max(6,Math.round(24*w/Math.max(w,h))),ny=Math.max(6,Math.round(24*h/Math.max(w,h)))
  for(let r=0;r<ny;r++)for(let c=0;c<nx;c++){
@@ -1226,57 +1480,24 @@ function mixRoom(i,need,keep,group,choice,policy=-1,economyCount=0){
  if(!samples.length)return []
  const base=Float64Array.from(samples,p=>existing(p.x,p.y)/target)
  const flux=.72*primary.flux+.28*secondary.flux
- const spread=2*(state.height-state.plane)*Math.tan(primary.angle*Math.PI/360)
- const start=Math.max(.6,Math.min(Math.max(1,spread*1.4),Math.sqrt(flux*.84/need)))
  const budget=Math.max(1,w*h*samples.length/(nx*ny)*need/(flux*.72))
+ const candidates=buildArchetypeCandidates(room,i,profile,keep,group,choice)
  const seen=new Set()
  let best=null
- // Compare different spacings and symmetric offsets from the perimeter.
- for(const factor of policy===0?[1.65,1.4,1.18,1,.88,.78,.68,.57,.46,.34,.22,.1,0]:[1.18,1,.88,.78,.68,.57,.46,.34,.22,.1,0]){
-  const pitch=Math.max(.6,start*factor*(policy===1 ? .76 : 1))
-  for(const inset of policy===1?[.24,.36,.45]:policy===2?[.47,.56]:[.5,.31]){
-   const sites=grid(room,i,pitch,keep,inset)
-   if(!sites.length)continue
-   const key=sites.map(p=>Math.round(1000*p.x)+','+Math.round(1000*p.y)).join(';')
-   if(seen.has(key))continue
-   seen.add(key)
-   for(const p of sites){
-    p.local=existing(p.x,p.y)/target
-    p.rank=(central?p.center:p.edge)+p.local
-   }
-   const usable=sites.filter(p=>p.local<1.25||sites.length<=2)
-   if(!usable.length)continue
-   if(best?.gap===0&&usable.length>best.fixtures.length*(policy===1?2.6:1.85)+2)continue
-   const n=usable.length
-   const extra=n<2?0:central?1:Math.max(1,Math.round(n*.32))
-   usable.sort((a,b)=>a.rank-b.rank)
-   // Separate accent locations, avoiding a row of accents along only one wall.
-   const chosen=[]
-   while(chosen.length<extra){
-    let idx=0
-    for(let j=1;j<usable.length;j++)if(usable[j].score<usable[idx].score)idx=j
-    const [p]=usable.splice(idx,1)
-    chosen.push(p)
-    for(const q of usable){
-     q.distance=Math.min(q.distance??Infinity,Math.hypot(q.x-p.x,q.y-p.y))
-     q.score=q.rank-.45*q.distance
-    }
-   }
-   function make(points,kind){
-    return points.map(({x,y})=>({...lamp(x,y,group),...preset(kind),kind,auto:true,mainChoice:choice}))
-   }
-   const fixtures=make(chosen,policy===1?main:accent).concat(make(usable,main))
-   const result=evaluateLayout(fixtures,samples,base,need/target,target,budget)
-   if(result&&policy>=0){
-    const shortage=result.gap>0?1000+result.gap*1000:0
-    const power=result.fixtures.reduce((v,l)=>v+watts(l),0)
-    if(policy===0)result.score=shortage+power+2*n+.1*result.score
-    if(policy===1)result.score=shortage+6*(1-result.uniformity)+.45*result.score+.015*n/Math.max(1,budget)
-    if(policy===2)result.score=shortage+result.score+.12*Math.abs(n-1.2*economyCount)/Math.max(1,economyCount)
-   }
-   if(result&&(!best||result.score<best.score))best=result
+ for(const fixtures of candidates){
+  const key=fixtures.map(l=>l.kind+':'+Math.round(100*l.x)+','+Math.round(100*l.y)).sort().join(';')
+  if(seen.has(key))continue
+  seen.add(key)
+  const n=fixtures.length
+  const result=evaluateLayout(fixtures,samples,base,need/target,target,budget)
+  if(result&&policy>=0){
+   const shortage=result.gap>0?1000+result.gap*1000:0
+   const power=result.fixtures.reduce((v,l)=>v+watts(l),0)
+   if(policy===0)result.score=shortage+power+2*n+.1*result.score
+   if(policy===1)result.score=shortage+6*(1-result.uniformity)+.45*result.score+.015*n/Math.max(1,budget)
+   if(policy===2)result.score=shortage+result.score+.12*Math.abs(n-1.2*economyCount)/Math.max(1,economyCount)
   }
-  if(pitch===.6||best?.gap===0&&pitch<start*.58)break
+  if(result&&(!best||result.score<best.score))best=result
  }
  return best?.fixtures||[]
 }
@@ -1567,6 +1788,22 @@ function arrange(all,change=null){
 }
 $('allLights').onclick=()=>arrange(true)
 $('oneLight').onclick=()=>arrange(false)
+$('buildingType').onchange=()=>{
+ snapshot()
+ state.buildingType=$('buildingType').value
+ dirty=true;sync()
+}
+$('roomPattern').onchange=()=>{
+ if(state.active<0)return
+ const r=state.rooms[state.active]
+ const val=$('roomPattern').value
+ snapshot()
+ if(val==='auto')delete r.layoutPattern
+ else r.layoutPattern=val
+ const hasAuto=state.lights.some(l=>l.auto&&locate(l.x,l.y)===state.active)
+ if(hasAuto)arrange(false,{index:state.active,value:r.targetLux??recipe(r).lux})
+ else{dirty=true;sync()}
+}
 $('schedule').onclick=()=>{
  const rows=['번호,실,종류,X(mm),Y(mm),천장고(mm),광속(lm),빔각,밝기(%),점등,정격전력(W),분류,사양구분']
  state.lights.forEach((l,i)=>{
@@ -1691,14 +1928,24 @@ function draw(){
   ctx.globalAlpha=visible(locate(l.x,l.y))?1:.35
   const x=l.x*unit,y=l.y*unit,r=Math.max(3,Math.min(7,unit*.28))
   const active=i===selected,on=state.groups[l.group]&&l.dim>0
+  const isLinear=byName.get(l.kind)?.category==='라인 조명'
   ctx.save();ctx.translate(x,y)
   const ink=active?'#b94306':on?'#514526':'#707883'
-  ctx.beginPath()
-  ctx.moveTo(0,-r);ctx.lineTo(r,0);ctx.lineTo(0,r);ctx.lineTo(-r,0);ctx.closePath()
-  ctx.moveTo(-1.55*r,0);ctx.lineTo(1.55*r,0)
-  ctx.moveTo(0,-1.55*r);ctx.lineTo(0,1.55*r)
-  ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=2.4;ctx.stroke()
-  ctx.strokeStyle=ink;ctx.lineWidth=active?1.65:1;ctx.stroke()
+  if(isLinear){
+   const half=linearSegmentLen(l.kind)*unit*.48,thick=Math.max(3,Math.min(6,unit*.14))
+   ctx.save();ctx.rotate(l.yaw||0)
+   ctx.beginPath();ctx.roundRect(-half,-thick/2,half*2,thick,thick/2)
+   ctx.fillStyle=on?'#f59e0b':'#94a3b8';ctx.fill()
+   ctx.strokeStyle=active?'#b94306':'#ffffff';ctx.lineWidth=active?2:1.2;ctx.stroke()
+   ctx.restore()
+  }else{
+   ctx.beginPath()
+   ctx.moveTo(0,-r);ctx.lineTo(r,0);ctx.lineTo(0,r);ctx.lineTo(-r,0);ctx.closePath()
+   ctx.moveTo(-1.55*r,0);ctx.lineTo(1.55*r,0)
+   ctx.moveTo(0,-1.55*r);ctx.lineTo(0,1.55*r)
+   ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=2.4;ctx.stroke()
+   ctx.strokeStyle=ink;ctx.lineWidth=active?1.65:1;ctx.stroke()
+  }
   if(active){ctx.beginPath();ctx.arc(0,0,r*1.85,0,2*Math.PI);ctx.strokeStyle='#f97316';ctx.stroke()}
   const name='L'+(i+1),font=Math.round(Math.max(8,Math.min(12,unit*.56)))
   ctx.font='600 '+font+'px Arial,sans-serif';ctx.textBaseline='top'
@@ -1740,6 +1987,9 @@ function sync(){
  dirty=true
  $('room').replaceChildren(new Option('전체 실',-1),...state.rooms.map((r,i)=>new Option(r.name,i)))
  $('room').value=state.active
+ $('buildingType').value=state.buildingType||'residential'
+ $('roomPattern').disabled=state.active<0
+ $('roomPattern').value=state.active>=0?(state.rooms[state.active]?.layoutPattern||'auto'):'auto'
  $('rename').disabled=$('erase').disabled=state.active<0
  const l=state.lights[selected]
  $('settings').disabled=!l
@@ -2372,6 +2622,7 @@ function pick(project,dropped){
     next=data.state;src=data.source;analysis=data.analysis||''
     if(!Array.isArray(next.corners)||!next.corners.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))next.corners=[]
     next.rooms??=[];next.active=-1
+    if(!['residential','office','commercial','industrial'].includes(next.buildingType))next.buildingType='residential'
     if(!Array.isArray(next.rooms)||!next.rooms.every(r=>typeof r.name==='string'&&(r.targetLux==null||(Number.isFinite(r.targetLux)&&r.targetLux>=0))&&r.points.every(p=>p.length===2&&p.every(Number.isFinite))&&valid(r.points)))throw Error()
     for(const r of next.rooms)if(r.structures!=null&&(!Array.isArray(r.structures)||r.structures.length>100||!r.structures.every(b=>b&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>0&&b.h>0)))throw Error()
     const positive=n=>Number.isFinite(n)&&n>0
@@ -2706,14 +2957,16 @@ function render(fast=false){
   if(l.blocked||d<.15||x<0||x>=W||y< -Y*.3||d>depths[x|0]+.01)continue
   const power=on(l)?amount*l.dim/100:0
   const glow=Math.min(1,Math.sqrt(power*l.flux/850))
-  const width=l.linear?(l.flux>1500 ? .6 : .3):l.radius
-  const height=l.linear ? .043 : l.radius
+  const width=l.linear?(l.flux>1500 ? .59 : .295):l.radius
+  const height=l.linear ? .036 : l.radius
+  const ca=Math.cos(l.yaw||0),sa=Math.sin(l.yaw||0)
   function shape(z,k,fill){
    ctx.beginPath()
    for(let i=0;i<32;i++){
     let a=Math.cos(i*Math.PI/16),b=Math.sin(i*Math.PI/16)
     if(l.panel||l.linear){const m=Math.max(Math.abs(a),Math.abs(b));a/=m;b/=m}
-    const [px,py,dist]=project(l.x+a*width*k,l.y+b*height*k,z)
+    const lx=a*width*k,ly=b*height*k
+    const [px,py,dist]=project(l.x+lx*ca-ly*sa,l.y+lx*sa+ly*ca,z)
     if(dist<.05)return
     ctx.lineTo(px,py)
    }

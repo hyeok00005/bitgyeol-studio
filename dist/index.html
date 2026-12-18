@@ -316,6 +316,16 @@ aside{
 #groups button{padding:9px;border-radius:12px;background:#fff;border:1px solid var(--line)}
 #groups button.active{background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff;border-color:transparent;box-shadow:0 6px 14px rgba(249,115,22,.28)}
 #detail{font-size:11.5px;color:var(--muted);margin-top:4px}
+#designNotes:not(:has(.designWrap)){display:none}
+#designNotes{margin:14px 0}
+#reasons .designWrap,#goalReason .designWrap{background:#fff;border:1px solid var(--line);border-radius:12px}
+#reasons .designWrap.current{border-color:#eda477}
+#reasons .designWrap.current:first-child{margin-top:6px}
+#designNotes h2{font-size:14px;margin-bottom:6px}
+.designWrap{padding:10px 11px;background:#f6f7f9;border-radius:10px;margin:7px 0;line-height:1.58;font-size:12px;overflow-wrap:anywhere;color:#434e5b}
+.designReason summary{cursor:pointer;font-size:12px;font-weight:700;color:#1b5549;margin-bottom:4px}
+.designReason.warning summary{color:#a44712}
+.designReason small{display:block;color:#657281;font-size:11px;margin-bottom:6px}
 #report,#goalHelp{font-size:11.5px;color:#b45309;font-weight:500}
 .spec{font-size:11.5px;color:var(--muted);margin:6px 0;line-height:1.5}
 
@@ -577,12 +587,13 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
      <label for="autoKind" style="margin-top:4px">주 조명</label>
      <select id="autoKind"></select>
      <button class="catalogBtn" id="pickAuto"><span>종류별 조명 찾기</span><span>›</span></button>
-     <p>실 이름과 형태에 맞춰 주 조명과 보조등을 조합합니다. 수동 조명은 유지합니다.</p>
+     <p>수동 조명을 유지하고 목표 조도, 빛의 고른 정도, 조명 수를 비교해 배치합니다.</p>
      <div class="btn-grid">
       <button class="dark" id="allLights">전체 실 배치</button>
       <button id="oneLight">선택 실</button>
      </div>
      <p id="report" role="status"></p>
+     <section id="designNotes"><h2>배치 설명</h2><div id="reasons"></div></section>
      <button id="schedule" class="btn-full">배치 좌표 CSV 내보내기</button>
      <p>좌측 상단 기준(오른쪽 X · 아래쪽 Y). 천장 구조와 설비 간섭을 확인하세요.</p>
     </div>
@@ -596,12 +607,12 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
       <span style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0"><input id="goal" type="number" min="0" step="any" placeholder="미설정" aria-label="목표 조도 (lx)"> lx</span>
      </label>
      <small>목표 lx 입력 후 Enter를 누르면 자동 조명 수와 밝기가 조정됩니다.</small>
-     <div id="goalHelp" role="status"></div>
+     <div id="goalHelp" role="status"></div><div id="goalReason"></div>
     </div>
     <div class="card">
      <h2>실별 평균 직접 조도</h2>
      <div id="stats"></div>
-     <p>지정한 실 안의 조명만 계산하며, 실 경계는 빛을 차단하는 것으로 가정합니다.</p>
+     <p>실 경계와 적용한 벽·기둥은 빛을 차단합니다. 실별 수치를 누르면 균제도와 밝기 범위를 볼 수 있습니다.</p>
     </div>
    </div>
 
@@ -634,7 +645,7 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
      <h2>공간 설정</h2>
      <label>천장고 (m)<input type=number id="height" step=".1" min=".2" max="50"></label>
      <label>측정면 (m)<input type=number id="plane" min="0" step=".1" max="49.9"></label>
-     <p>수직 하향 등기구의 광속과 빔 각도로 추정한 직접광입니다. 장애물·반사광·자연광은 제외됩니다.</p>
+     <p>수직 하향 등기구의 광속과 빔 각도로 추정한 직접광입니다. 적용한 내부 벽과 기둥은 빛을 차단합니다. 반사광·자연광은 제외합니다.</p>
     </div>
    </div>
   </div>
@@ -694,7 +705,7 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
 <p>목록에서 번호를 누르면 해당 조명만 켜서 비교합니다. 꺼진 회로는 유지됩니다.</p>
 <div id="lampList"></div>
 <p>도면의 실 경계와 내부 채움·빗금으로 추정한 구조입니다. 실제 벽과 기둥인지 확인하세요. 천장고는 모든 실에 적용됩니다.</p>
-<p>수직 하향광과 간략한 반사광을 적용한 분위기 예시입니다. 자연광·가구·실제 마감은 제외합니다. 색온도와 점등 비교는 미리보기 전용이며 평면 조도 계산에는 내부 구조가 반영되지 않습니다.</p>
+<p>수직 하향광과 간략한 반사광을 적용한 분위기 예시입니다. 자연광·가구·실제 마감은 제외합니다. 색온도와 점등 비교는 미리보기 전용이며 적용한 구조는 평면 조도와 다음 자동 배치에 반영됩니다.</p>
 </div></div></dialog>
 
 <script>
@@ -831,17 +842,54 @@ function setMode(value){
  $('hint').textContent={edit:'실을 클릭하고 꼭짓점을 드래그하세요. 변을 클릭하면 점 추가, 점을 우클릭하면 삭제합니다.',room:'첫 점을 다시 눌러도 닫힙니다. 실행 취소로 마지막 꼭짓점을 지울 수 있어요.',select:'조명을 선택하고 드래그하세요. 원 안의 숫자는 조명 번호입니다.',add:'도면을 클릭해 선택한 조명과 같은 사양으로 배치하세요.',probe:'도면에서 조도를 확인할 지점을 클릭하세요.',scale:'실제 길이를 아는 선분의 양 끝을 차례로 클릭하세요.'}[mode]
  draw()
 }
+// Full-height structures confirmed in the viewer block direct light on the work plane.
+function occupied(room,x,y){
+ return room?.structures?.some(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h)
+}
+function barriers(room){
+ if(!room)return []
+ const p=room.points,edges=[]
+ let sign=0,concave=false
+ for(let i=0;i<p.length;i++){
+  const turn=Math.sign(cross(p[i],p[(i+1)%p.length],p[(i+2)%p.length]))
+  if(turn&&sign&&turn!==sign)concave=true
+  if(turn)sign=turn
+ }
+ function loop(points){
+  points.forEach(([x,y],i)=>{
+   const [a,b]=points[(i+1)%points.length]
+   edges.push({x,y,dx:a-x,dy:b-y})
+  })
+ }
+ if(concave)loop(p)
+ for(const {x,y,w,h} of room.structures||[])loop([[x,y],[x+w,y],[x+w,y+h],[x,y+h]])
+ return edges
+}
 function prepare(lights=state.lights){
- const h=state.height-state.plane
+ const h=state.height-state.plane,cache=new Map()
  return lights.map(l=>{
+  const i=locate(l.x,l.y),room=state.rooms[i]
+  if(!state.groups[l.group]||occupied(room,l.x,l.y))return ()=>0
+  if(!cache.has(i))cache.set(i,barriers(room))
+  const edges=cache.get(i)
   const n=-Math.LN2/Math.log(Math.cos(l.angle*Math.PI/360))
-  const intensity=state.groups[l.group]?l.flux*l.dim/100*(n+1)/(2*Math.PI):0
+  const intensity=l.flux*l.dim/100*(n+1)/(2*Math.PI)
   return (x,y)=>{
-   const d2=h*h+(x-l.x)**2+(y-l.y)**2
+   const u=x-l.x,v=y-l.y,d2=h*h+u*u+v*v
+   for(const e of edges){
+    const det=u*e.dy-v*e.dx
+    if(Math.abs(det)<1e-10)continue
+    const a=e.x-l.x,b=e.y-l.y
+    const t=(a*e.dy-b*e.dx)/det
+    if(t<=1e-7||t>=1-1e-7)continue
+    const k=(a*v-b*u)/det
+    if(k>=0&&k<=1)return 0
+   }
    return intensity*Math.pow(h/Math.sqrt(d2),n+1)/d2
   }
  })
 }
+
 const colors=[[37,69,178],[0,173,194],[102,216,130],[255,223,70],[244,72,34],[185,12,24]]
 function inside(points,x,y){
  let result=false
@@ -857,10 +905,84 @@ function outline(points){
  ctx.beginPath()
  points.forEach(([x,y],i)=>i?ctx.lineTo(x*unit,y*unit):ctx.moveTo(x*unit,y*unit))
 }
+function explainRoom(room,index,lights,metrics){
+ const {average,count,low,high,peak,minimum,near}=metrics
+ const target=room.targetLux
+ if(target==null)return
+ const auto=lights.filter(l=>l.auto),manual=lights.length-auto.length
+ const short=average+1e-6<target
+ const percent=n=>Math.round(100*n/Math.max(1,count))
+ const fmt=v=>Number(v.toFixed(1)).toLocaleString('ko-KR')
+ const active=auto.filter(l=>state.groups[l.group]&&l.dim>0&&!occupied(room,l.x,l.y))
+ const dim=active.map(l=>l.dim)
+ const profile=recipe(room)
+ const mix=new Map()
+ for(const l of active)mix.set(l.kind,(mix.get(l.kind)||0)+1)
+ const accent=active.filter(l=>l.kind===profile.accent&&l.mainChoice!==profile.accent)
+ const band=percent(near)
+ const range=dim.length&&Math.max(...dim)-Math.min(...dim)
+ const summary=band===100?'거의 모든':('약 '+band+'%의')
+ let why=''
+ if(!count)why='측정할 면적이 없습니다. 실 경계와 구조를 확인하세요.'
+ else if(target===0)why=manual?'목표가 0 lx여서 자동 조명은 제외하고 수동 조명만 유지합니다.':'목표가 0 lx여서 자동 조명을 배치하지 않습니다.'
+ else if(short)why='평균이 목표보다 '+fmt(target-average)+' lx 낮습니다. 배치 공간과 회로, 주 조명의 광속을 확인하세요.'
+ else if(!active.length)why='수동 조명만으로 평균 목표를 충족해 추가 조명이 필요 없습니다.'+(average>target*1.15?' 목표에 더 가깝게 맞추려면 수동 조명을 낮추세요.':'')
+ else if(average>target*1.15)why='평균이 목표보다 높습니다. 기존 조명의 밝기와 회로를 확인하세요.'
+ else{
+  const main=active.filter(l=>l.kind!==profile.accent)
+  const edgeDistance=l=>Math.min(...room.points.map(([x,y],i)=>{
+   const [a,b]=room.points[(i+1)%room.points.length],u=a-x,v=b-y
+   const t=clamp(((l.x-x)*u+(l.y-y)*v)/(u*u+v*v||1),1)
+   return Math.hypot(l.x-x-u*t,l.y-y-v*t)
+  }))
+  const outer=accent.filter(l=>edgeDistance(l)<1.1)
+  const kind=byName.get(profile.accent)?.category||'보조등'
+  if(manual)why='수동 '+manual+'등을 옮기지 않고 '+active.length+'등을 더해 부족한 빛을 보완했습니다.'
+  else if(profile.lux===500&&minimum>=average*.5)why='가장 어두운 곳도 '+fmt(minimum)+' lx로, 평균의 '+Math.round(100*minimum/average)+'%를 확보했습니다.'
+  else if(accent.length&&main.length&&profile.zone.startsWith('중앙'))why=kind+'로 중심부를 강조하고 다른 '+main.length+'등으로 주변을 밝힙니다.'
+  else if(profile.lux===150&&range>=4)why='침실 안에서 빛이 겹치는 정도에 맞춰 출력을 '+Math.min(...dim)+'~'+Math.max(...dim)+'%로 나눴습니다.'
+  else if(outer.length&&main.length)why='벽 쪽에 '+kind+' '+outer.length+'개를 두어 외곽을 보완했습니다.'
+  else if(range>=4)why='빛이 겹치는 곳의 밝기를 줄이도록 출력을 '+Math.min(...dim)+'~'+Math.max(...dim)+'%로 나눴습니다.'
+  else why='자동 '+active.length+'등으로 평균 목표를 충족했습니다.'
+  if(band>=70&&percent(low)<20&&percent(high)<8)why+=' '+summary+' 면적이 '+fmt(target*.7)+'~'+fmt(target*1.3)+' lx입니다.'
+ }
+ if(target>0&&count&&average>0){
+  if(percent(low)>=20)why+=' 면적의 약 '+percent(low)+'%는 목표의 70%보다 어둡습니다.'
+  else if(percent(high)>=8)why+=' 면적의 약 '+percent(high)+'%는 목표의 150%를 넘습니다.'
+ }
+ const row=document.createElement('details')
+ row.className='designReason'+(short||!count?' warning':'')
+ const title=document.createElement('summary')
+ title.textContent=room.name+' · 평균 '+fmt(average)+' / 목표 '+fmt(target)+' lx'
+ const body=document.createElement('div')
+ body.textContent=why
+ const detail=document.createElement('small')
+ detail.textContent='최저 '+fmt(minimum)+' · 최고 '+fmt(peak)+' lx · 균제도 '+(average>0?(minimum/average).toFixed(2):'—')+' (최저÷평균)'
+ if(count&&target>0)detail.textContent+=' · 목표의 70% 이상인 면적 약 '+percent(count-low)+'%'
+ if(active.length){
+  const models=document.createElement('small')
+  models.textContent=[...mix].map(([name,n])=>name+' × '+n).join(' + ')+' · 출력 '+Math.min(...dim)+(range?'~'+Math.max(...dim):'')+'%'
+  row.append(title,models,detail)
+ }else row.append(title,detail)
+ const holder=document.createElement('div')
+ holder.className='designWrap'
+ holder.append(row,body)
+ if(index===state.active){
+  holder.classList.add('current')
+  $('reasons').prepend(holder)
+ }else $('reasons').append(holder)
+ if(index===state.active||state.active<0&&index===locate(...state.probe)){
+  const note=holder.cloneNode(true)
+  $('goalReason').replaceChildren(note)
+ }
+}
+
 let layers=[]
 function rebuild(fn){
  layers=[]
  $('stats').replaceChildren()
+ $('reasons').replaceChildren()
+ $('goalReason').replaceChildren()
  const owners=state.lights.map(l=>locate(l.x,l.y))
  state.rooms.forEach(({name,points},index)=>{
   const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
@@ -871,22 +993,30 @@ function rebuild(fn){
   tile.height=Math.max(8,Math.round(120*h/Math.max(w,h)))
   const pen=tile.getContext('2d'),data=pen.createImageData(tile.width,tile.height)
   const lamps=fn.filter((f,i)=>owners[i]===index)
-  let total=0,count=0
+  let total=0,count=0,minimum=Infinity,peak=0,low=0,high=0,near=0
+  const target=state.rooms[index].targetLux
   for(let i=0;i<data.data.length/4;i++){
    const x=x0+(i%tile.width+.5)*w/tile.width,y=y0+(Math.floor(i/tile.width)+.5)*h/tile.height
    let sum=0
    for(const f of lamps)sum+=f(x,y)
-   if(inside(points,x,y)){total+=sum;count++}
+   if(occupied(state.rooms[index],x,y))continue
+   if(inside(points,x,y)){
+    total+=sum;count++;minimum=Math.min(minimum,sum);peak=Math.max(peak,sum)
+    if(sum<target*.7)low++
+    if(sum>target*1.5)high++
+    if(sum>=target*.7&&sum<=target*1.3)near++
+   }
    const t=Math.min(4.99999,sum/160),k=Math.floor(t)
    for(let c=0;c<3;c++)data.data[4*i+c]=colors[k][c]+(colors[k+1][c]-colors[k][c])*(t-k)
    data.data[4*i+3]=Math.round(166+Math.max(0,t-3)*28)
   }
   pen.putImageData(data,0,0)
-  layers.push({tile,x0,y0,w,h,average:count?total/count:0})
+  const metrics={tile,x0,y0,w,h,average:count?total/count:0,minimum:count?minimum:0,count,low,high,peak,near}
+  layers.push(metrics)
+  explainRoom(state.rooms[index],index,state.lights.filter((l,j)=>owners[j]===index),metrics)
   const button=document.createElement('button')
   button.style.cssText='display:block;width:100%;margin:5px 0;text-align:left;overflow-wrap:anywhere'
   button.textContent=name+' · '+lamps.length+'등 · '+(count?Math.round(total/count)+' lx':'—')
-  const target=state.rooms[index].targetLux
   if(target!=null)button.textContent+=' · 목표 '+target+' lx'
   const mix=new Map()
   state.lights.forEach((l,j)=>{if(l.auto&&owners[j]===index)mix.set(l.kind,(mix.get(l.kind)||0)+1)})
@@ -903,7 +1033,7 @@ function rebuild(fn){
  if(!layers.length)$('stats').textContent='실 그리기로 분석할 영역을 지정하세요.'
  dirty=false
 }
-function grid(room,index,pitch,existing){
+function grid(room,index,pitch,existing,inset=.5){
  const points=room.points
  let longest=0,angle=0
  points.forEach(([x,y],i)=>{
@@ -918,8 +1048,13 @@ function grid(room,index,pitch,existing){
  const cols=Math.max(1,Math.min(Math.max(1,Math.floor(w/.6)),Math.floor(w/pitch+.5))),rows=Math.max(1,Math.min(Math.max(1,Math.floor(h/.6)),Math.floor(h/pitch+.5)))
  if(cols*rows>5000)throw Error('배치 수가 너무 많습니다. 도면 축척과 목표 조도를 확인하세요.')
  const result=[]
+ const pos=(j,n,size)=>{
+  if(n===1)return size/2
+  const margin=Math.max(.3,size*inset/n)
+  return margin+j*(size-2*margin)/(n-1)
+ }
  for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
-  const u=left+w*(i+.5)/cols,v=bottom+h*(j+.5)/rows
+  const u=left+pos(i,cols,w),v=bottom+pos(j,rows,h)
   const x=u*c-v*s,y=u*s+v*c
   if(locate(x,y)!==index||existing.some(l=>Math.hypot(l.x-x,l.y-y)<.6))continue
   let edge=Infinity
@@ -928,7 +1063,8 @@ function grid(room,index,pitch,existing){
    const t=clamp(((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1),1)
    edge=Math.min(edge,Math.hypot(x-a-t*dx,y-b-t*dy))
   })
-  if(edge>=.3)result.push({x,y,edge,center:Math.hypot(u-left-w/2,v-bottom-h/2)})
+  if(room.structures?.some(b=>Math.hypot(Math.max(0,b.x-x,x-b.x-b.w),Math.max(0,b.y-y,y-b.y-b.h))<.3))continue
+  if(edge>=.3-1e-8)result.push({x,y,edge,center:Math.hypot(u-left-w/2,v-bottom-h/2)})
  }
  return result
 }
@@ -947,71 +1083,141 @@ function recipe(room){
  const [,lux,main,accent,zone]=profiles.find(([re])=>re.test(name))||[null,300,'면조명 · 정사각 300','확산 2.5″','외곽 보강']
  return {lux,main,accent,zone}
 }
+// Compare layouts on the same work-plane samples. Values are in fractions of the target.
+function evaluateLayout(fixtures,samples,base,needed,target,budget){
+ const n=fixtures.length,m=samples.length
+ const fields=prepare(fixtures),means=new Float64Array(n),values=new Float64Array(m)
+ const rows=fields.map((f,j)=>{
+  const row=new Float32Array(m)
+  for(let k=0;k<m;k++){
+   const p=samples[k]
+   row[k]=f(p.x,p.y)/target
+   means[j]+=row[k]/m
+  }
+  return row
+ })
+ const capacity=means.reduce((a,b)=>a+b,0)
+ if(!capacity)return null
+ const dim=new Float64Array(n).fill(Math.min(1,needed/capacity))
+ function measure(){
+  values.set(base)
+  for(let j=0;j<n;j++){
+   const row=rows[j],d=dim[j]
+   for(let k=0;k<m;k++)values[k]+=row[k]*d
+  }
+ }
+ measure()
+ // Transfer output from bright zones to darker ones while preserving the mean.
+ if(n>1&&capacity>needed&&n<=180){
+  const minDim=Math.min(.24,needed/capacity*.6),trial=new Float64Array(n)
+  for(let pass=0;pass<5;pass++){
+   for(let j=0;j<n;j++){
+    let delta=0,sq=0
+    for(let k=0;k<m;k++){
+     const a=rows[j][k],v=values[k]
+     delta+=a*(1-v)*(v<.7?1.6:1)
+     sq+=a*a
+    }
+    trial[j]=dim[j]+.55*Math.max(-.32,Math.min(.32,delta/(sq||1)))
+   }
+   let lo=-2,hi=2
+   for(let step=0;step<17;step++){
+    const mid=(lo+hi)/2
+    let mean=0
+    for(let j=0;j<n;j++)mean+=means[j]*Math.max(minDim,Math.min(1,trial[j]+mid))
+    if(mean<needed)lo=mid
+    else hi=mid
+   }
+   for(let j=0;j<n;j++)dim[j]=Math.max(minDim,Math.min(1,trial[j]+hi))
+   measure()
+  }
+ }
+ let variance=0,dark=0,hot=0,peak=0
+ for(const v of values){
+  variance+=(v-1)**2
+  dark+=Math.max(0,.75-v)
+  hot+=Math.max(0,v-1.4)
+  peak=Math.max(peak,v)
+ }
+ const gap=Math.max(0,needed-capacity)
+ // Soft design preferences, not standards. A feasible target takes precedence.
+ const score=(gap>0?10+gap*25:0)+Math.sqrt(variance/m)+2*dark/m+hot/m+
+  .03*Math.max(0,peak-1.4)+.095*n/Math.max(1,budget)+.004*n
+ return {score,fixtures:fixtures.map((l,j)=>({...l,dim:Math.max(1,Math.ceil(100*dim[j]))})),gap}
+}
 function mixRoom(i,need,keep,group,choice){
  const room=state.rooms[i],profile=recipe(room)
- const {w:width,h:depth}=layers[i]
- const main=choice||(Math.min(width,depth)<1.6&&profile.lux===100?'FL-55':profile.main)
+ const {x0,y0,w,h,average}=layers[i],target=need+average
+ const main=choice||(Math.min(w,h)<1.6&&profile.lux===100?'FL-55':profile.main)
  const accent=main===profile.accent?profile.main:profile.accent
  const primary=preset(main),secondary=preset(accent)
  const manual=prepare(keep.filter(l=>locate(l.x,l.y)===i))
- const {x0,y0,w,h}=layers[i],samples=[]
- for(let r=0;r<32;r++)for(let c=0;c<32;c++){
-  const x=x0+(c+.5)*w/32,y=y0+(r+.5)*h/32
-  if(inside(room.points,x,y))samples.push([x,y])
- }
- const target=need+layers[i].average
+ const existing=(x,y)=>manual.reduce((v,f)=>v+f(x,y),0)
  const central=profile.zone.startsWith('중앙')
- const spread=2*(state.height-state.plane)*Math.tan(primary.angle*Math.PI/360)
- let pitch=Math.max(.6,Math.min(Math.max(1,spread*1.3),Math.sqrt((.7*primary.flux+.3*secondary.flux)*.8/need)))
- let best=[],peak=0
- for(let pass=0;pass<10;pass++){
-  const sites=grid(room,i,pitch,keep)
-  for(const p of sites){
-   p.local=manual.reduce((v,f)=>v+f(p.x,p.y),0)
-   p.rank=(central?p.center:p.edge)+p.local/target
-  }
-  sites.sort((a,b)=>a.rank-b.rank)
-  const n=sites.length
-  const extra=n<2?0:central?1:Math.max(1,Math.round(n*.32))
-  // Spread perimeter lights across opposite sides instead of filling one wall first.
-  const chosen=[]
-  while(chosen.length<extra){
-   let idx=0
-   for(let j=1;j<sites.length;j++)if(sites[j].score<sites[idx].score)idx=j
-   const [p]=sites.splice(idx,1)
-   chosen.push(p)
-   if(central)break
-   for(const q of sites){
-    q.distance=Math.min(q.distance??Infinity,Math.hypot(q.x-p.x,q.y-p.y))
-    q.score=q.rank-.45*q.distance
-   }
-
-  }
-  const fixtures=[]
-  for(const [points,kind] of [[chosen,accent],[sites,main]]){
-   for(const {x,y,local} of points){
-    if(local>=target*1.3&&manual.length&&n>2)continue
-    fixtures.push({...lamp(x,y,group),...preset(kind),kind,auto:true,mainChoice:choice})
-   }
-  }
-  const fields=prepare(fixtures)
-  let total=0
-  for(const [x,y] of samples)for(const f of fields)total+=f(x,y)
-  const mean=total/Math.max(1,samples.length)
-  if(mean>peak){best=fixtures;peak=mean}
-  if(mean>=need||pitch<=.6)break
-  pitch=Math.max(.6,pitch*Math.min(.91,Math.sqrt(mean/need)))
+ const samples=[]
+ const nx=Math.max(6,Math.round(24*w/Math.max(w,h))),ny=Math.max(6,Math.round(24*h/Math.max(w,h)))
+ for(let r=0;r<ny;r++)for(let c=0;c<nx;c++){
+  const x=x0+(c+.5)*w/nx,y=y0+(r+.5)*h/ny
+  if(inside(room.points,x,y)&&!occupied(room,x,y))samples.push({x,y})
  }
- const dim=Math.min(100,Math.ceil(100*need/(peak||1)))
- return best.map(l=>({...l,dim}))
+ if(!samples.length)return []
+ const base=Float64Array.from(samples,p=>existing(p.x,p.y)/target)
+ const flux=.72*primary.flux+.28*secondary.flux
+ const spread=2*(state.height-state.plane)*Math.tan(primary.angle*Math.PI/360)
+ const start=Math.max(.6,Math.min(Math.max(1,spread*1.4),Math.sqrt(flux*.84/need)))
+ const budget=Math.max(1,w*h*samples.length/(nx*ny)*need/(flux*.72))
+ const seen=new Set()
+ let best=null
+ // Compare different spacings and symmetric offsets from the perimeter.
+ for(const factor of [1.18,1,.88,.78,.68,.57,.46,.34,.22,.1,0]){
+  const pitch=Math.max(.6,start*factor)
+  for(const inset of [.5,.31]){
+   const sites=grid(room,i,pitch,keep,inset)
+   if(!sites.length)continue
+   const key=sites.map(p=>Math.round(1000*p.x)+','+Math.round(1000*p.y)).join(';')
+   if(seen.has(key))continue
+   seen.add(key)
+   for(const p of sites){
+    p.local=existing(p.x,p.y)/target
+    p.rank=(central?p.center:p.edge)+p.local
+   }
+   const usable=sites.filter(p=>p.local<1.25||sites.length<=2)
+   if(!usable.length)continue
+   if(best?.gap===0&&usable.length>best.fixtures.length*1.85+2)continue
+   const n=usable.length
+   const extra=n<2?0:central?1:Math.max(1,Math.round(n*.32))
+   usable.sort((a,b)=>a.rank-b.rank)
+   // Separate accent locations, avoiding a row of accents along only one wall.
+   const chosen=[]
+   while(chosen.length<extra){
+    let idx=0
+    for(let j=1;j<usable.length;j++)if(usable[j].score<usable[idx].score)idx=j
+    const [p]=usable.splice(idx,1)
+    chosen.push(p)
+    for(const q of usable){
+     q.distance=Math.min(q.distance??Infinity,Math.hypot(q.x-p.x,q.y-p.y))
+     q.score=q.rank-.45*q.distance
+    }
+   }
+   function make(points,kind){
+    return points.map(({x,y})=>({...lamp(x,y,group),...preset(kind),kind,auto:true,mainChoice:choice}))
+   }
+   const fixtures=make(chosen,accent).concat(make(usable,main))
+   const result=evaluateLayout(fixtures,samples,base,need/target,target,budget)
+   if(result&&(!best||result.score<best.score))best=result
+  }
+  if(pitch===.6||best?.gap===0&&pitch<start*.58)break
+ }
+ return best?.fixtures||[]
 }
+
 function arrange(all,change=null){
  const index=change?.index??state.active
  const prior=change&&state.lights.find(l=>l.auto&&locate(l.x,l.y)===index)
  if(!state.rooms.length||(!all&&index<0))return alert('먼저 실을 지정하세요.')
  const choice=prior?.mainChoice===''||byName.has(prior?.mainChoice)||defaults.includes(prior?.mainChoice)?prior.mainChoice:$('autoKind').value
- const group=prior?.group??Object.keys(state.groups).find(k=>state.groups[k])
- if(!state.groups[group]){
+ const group=prior&&state.groups[prior.group]?prior.group:Object.keys(state.groups).find(k=>state.groups[k])
+ if(!state.groups[group]&&change?.value!==0){
   if(change)goal.value=state.rooms[index].targetLux??''
   return alert('배치할 조명의 회로를 켜세요.')
  }
@@ -1026,7 +1232,7 @@ function arrange(all,change=null){
   targets.forEach((goal,i)=>{
    if(goal==null)return
    const need=goal-layers[i].average
-   if(need<=0)return
+   if(need<=0||!layers[i].count)return
    plans.push(...mixRoom(i,need,keep,group,choice))
   })
  }catch(error){alert(error.message);return}
@@ -1039,7 +1245,7 @@ function arrange(all,change=null){
  setMode('select');sync()
  let adjusted=false
  targets.forEach((goal,i)=>{
-  if(goal==null||layers[i].average>=goal)return
+  if(goal==null||layers[i].average>=goal||!layers[i].average)return
   for(const l of plans){
    if(l.dim<100&&locate(l.x,l.y)===i){
     l.dim=Math.min(100,l.dim+Math.max(1,Math.ceil(l.dim*(goal/layers[i].average-1))))
@@ -1048,8 +1254,8 @@ function arrange(all,change=null){
   }
  })
  if(adjusted)sync()
- const short=targets.filter((goal,i)=>goal!=null&&layers[i].average<goal).length
- $('report').textContent='자동 배치 '+plans.length+'등 · 목표 미달 '+short+'실'
+ const short=targets.filter((goal,i)=>goal!=null&&(!layers[i].count||layers[i].average<goal)).length
+ $('report').textContent='자동 배치 '+plans.length+'등 · '+(short?'목표 미달 또는 측정 불가 '+short+'실':'평균 목표 충족')
 }
 $('allLights').onclick=()=>arrange(true)
 $('oneLight').onclick=()=>arrange(false)
@@ -1196,7 +1402,7 @@ function draw(){
  updateGoal(state.active>=0?state.active:room)
  const values=fn.map((f,i)=>locate(state.lights[i].x,state.lights[i].y)===room?f(...state.probe):0)
  $('undo').disabled=!historyList.length&&!draft.length
- if(!visible(room)){
+ if(!visible(room)||occupied(state.rooms[room],...state.probe)){
   $('lux').textContent='—';$('detail').textContent='조도 측정으로 실 안의 지점을 찍으세요.';return
  }
  $('lux').textContent=Math.round(values.reduce((a,b)=>a+b,0))

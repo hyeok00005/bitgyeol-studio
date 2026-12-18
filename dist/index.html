@@ -555,6 +555,32 @@ body.comparing #study{position:absolute;inset:0;width:100%;height:100dvh;max-hei
 #legend17{display:flex;justify-content:space-between;margin-bottom:14px}
 @media(min-width:901px){.studyBody{grid-template-columns:260px minmax(0,1fr)}}
 @media(max-width:900px){.studyBody>section:last-child{order:-1}}
+/* 2D/3D Dollhouse, Window Bar & North Compass */
+.stage-switch{position:absolute;top:14px;left:14px;z-index:5;display:inline-flex;gap:4px;padding:4px;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border:1px solid #d7dce3;border-radius:12px;box-shadow:0 6px 20px rgba(15,23,42,.08)}
+.stage-switch button{border:0;background:transparent;padding:7px 14px;border-radius:8px;font:600 13px Pretendard,sans-serif;color:#475569;cursor:pointer;transition:.15s}
+.stage-switch button.active{background:#1e293b;color:#fff;box-shadow:0 2px 8px rgba(15,23,42,.18)}
+#compassWrap{position:absolute;top:14px;right:14px;z-index:5;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border:1px solid #d7dce3;border-radius:14px;box-shadow:0 6px 20px rgba(15,23,42,.08);user-select:none}
+#compassCanvas{width:76px;height:76px;cursor:grab;display:block}
+#compassCanvas:active{cursor:grabbing}
+#compassLabel{font:600 11px Pretendard,sans-serif;color:#334155;font-variant-numeric:tabular-nums}
+#winBar{position:absolute;bottom:86px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:calc(100% - 28px);padding:8px 12px;background:rgba(255,255,255,.95);backdrop-filter:blur(10px);border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 8px 24px rgba(15,23,42,.12);font:12px Pretendard,sans-serif;color:#1e293b}
+#winBar[hidden]{display:none}
+#winBar .win-types{display:inline-flex;gap:4px}
+#winBar button{border:1px solid #cbd5e1;background:#fff;padding:5px 10px;border-radius:8px;font:600 12px Pretendard,sans-serif;color:#334155;cursor:pointer}
+#winBar button.active{background:#0284c7;border-color:#0284c7;color:#fff}
+#winBar button.danger{border-color:#fca5a5;color:#b91c1c}
+#winBar .win-meta{display:inline-flex;align-items:center;gap:6px;padding-left:8px;border-left:1px solid #e2e8f0}
+#winBar input{width:54px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font:inherit}
+#dollWrap{position:absolute;inset:0;z-index:4;background:linear-gradient(180deg,#f1f4f8 0%,#e5eaf1 100%)}
+#dollWrap[hidden]{display:none}
+#dollCanvas{width:100%;height:100%;display:block;cursor:grab}
+#dollCanvas:active{cursor:grabbing}
+#dollControls{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 28px);padding:9px 14px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);border:1px solid #d5dce4;border-radius:16px;box-shadow:0 10px 28px rgba(15,23,42,.12);font:12px Pretendard,sans-serif;color:#1e293b}
+#dollControls label{display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:600;white-space:nowrap}
+#dollControls input[type=range]{width:110px;accent-color:#f59e0b}
+#dollControls select,#dollControls button{border:1px solid #cbd5e1;background:#fff;padding:5px 10px;border-radius:8px;font:600 12px Pretendard,sans-serif;color:#334155;cursor:pointer}
+#dollControls button.active{background:#1e293b;border-color:#1e293b;color:#fff}
+#dollBadge{font-weight:600;color:#475569;font-variant-numeric:tabular-nums}
 </style>
 <body class="start">
 <section id="landing">
@@ -706,14 +732,54 @@ body.comparing #study{position:absolute;inset:0;width:100%;height:100dvh;max-hei
 
  <article>
   <div class="drawing">
+   <div class="stage-switch" role="tablist" aria-label="2D 3D 보기 전환">
+    <button type="button" id="view2dBtn" class="active" aria-selected="true">2D 평면</button>
+    <button type="button" id="viewDollBtn" aria-selected="false">3D 돌하우스</button>
+   </div>
+   <div id="compassWrap" title="드래그해 도면 방위(진북)를 회전하세요">
+    <canvas id="compassCanvas" width="152" height="152" aria-label="방위표 진북 회전"></canvas>
+    <span id="compassLabel">진북 N 0°</span>
+   </div>
+   <div id="winBar" hidden>
+    <div class="win-types" id="winTypes">
+     <button type="button" data-wkind="standard" class="active">일반창</button>
+     <button type="button" data-wkind="curtain">커튼월</button>
+     <button type="button" data-wkind="full">전면창</button>
+     <button type="button" data-wkind="high">고창</button>
+    </div>
+    <span id="winHint" style="color:#475569">벽 위를 클릭·드래그해 창문 길이를 지정하세요</span>
+    <div class="win-meta" id="winEdit" hidden>
+     <b id="winInfo"></b>
+     <label>하단<input type="number" id="winSill" step="0.1" min="0" max="4">m</label>
+     <label>상단<input type="number" id="winTop" step="0.1" min="0.2" max="10">m</label>
+     <button type="button" id="winDelete" class="danger">삭제</button>
+    </div>
+   </div>
    <span id="snapMark" hidden style="position:absolute;pointer-events:none;border:2px solid #f97316;background:#fff5;box-shadow:0 0 0 2px white;width:13px;height:13px;transform:translate(-50%,-50%);z-index:1;border-radius:3px"></span>
    <canvas id="plan" aria-label="평면도 조명 작업 영역"></canvas>
+   <div id="dollWrap" hidden>
+    <canvas id="dollCanvas" aria-label="3D 돌하우스 벽체·창문·햇빛·조명 시뮬레이션"></canvas>
+    <div id="dollControls">
+     <label>☀ 시각 <input type="range" id="sunHour" min="6" max="21" step="0.5" value="14"><span id="sunHourText" style="min-width:40px">14:00</span></label>
+     <select id="sunSeason" aria-label="계절">
+      <option value="equinox">춘·추분</option>
+      <option value="summer">하지 (여름)</option>
+      <option value="winter">동지 (겨울)</option>
+     </select>
+     <button type="button" id="toggleSun" class="active">햇빛 켜짐</button>
+     <button type="button" id="toggleLamp3d" class="active">조명 켜짐</button>
+     <button type="button" id="toggleCutaway" class="active">앞벽 낮추기</button>
+     <button type="button" id="resetDoll">시점 초기화</button>
+     <span id="dollBadge">드래그 회전 · 휠 확대</span>
+    </div>
+   </div>
   </div>
   <div class="bottom-overlay">
    <nav id="tools">
     <button data-mode="select" class="active">↖ 선택</button>
     <button data-mode="edit">경계 수정</button>
     <button data-mode="room">⬡ 실 그리기</button>
+    <button data-mode="window">▭ 창문</button>
     <button data-mode="add">＋ 조명</button>
     <button data-mode="probe">⊕ 조도 측정</button>
     <button data-mode="scale">↔ 축척</button>
@@ -880,9 +946,21 @@ $('closePick').onclick=()=>$('picker').close()
 function rectangle(name,x,y,w,h){
  return {name,points:[[x,y],[x+w,y],[x+w,y+h],[x,y+h]]}
 }
-let state={rooms:[rectangle('거실',0,0,6,7),rectangle('침실',6,0,4,3.5),rectangle('서재',6,3.5,4,3.5)],active:-1,buildingType:'residential',width:10,ratio:.7,height:2.6,plane:.8,probe:[5,3.5],groups:{A:true,B:true,C:true},
+const WINDOW_TYPES={
+ standard:{label:'일반창',sill:.9,top:2.1,transmit:65,color:'#38bdf8'},
+ curtain:{label:'커튼월',sill:0,top:2.6,transmit:72,color:'#0ea5e9'},
+ full:{label:'전면창',sill:.15,top:2.3,transmit:70,color:'#0284c7'},
+ high:{label:'고창',sill:1.8,top:2.45,transmit:65,color:'#60a5fa'}
+}
+let state={rooms:[rectangle('거실',0,0,6,7),rectangle('침실',6,0,4,3.5),rectangle('서재',6,3.5,4,3.5)],active:-1,buildingType:'residential',north:0,sunHour:14,sunSeason:'equinox',
+ windows:[
+  {roomIndex:0,edgeIndex:2,t0:.14,t1:.82,kind:'curtain',sill:0,top:2.6,transmit:72},
+  {roomIndex:1,edgeIndex:1,t0:.2,t1:.8,kind:'standard',sill:.9,top:2.1,transmit:65}
+ ],
+ width:10,ratio:.7,height:2.6,plane:.8,probe:[5,3.5],groups:{A:true,B:true,C:true},
  lights:[lamp(1.5,1.6),lamp(4.3,1.6),lamp(1.5,4.9),lamp(4.3,4.9),lamp(7.9,1.7,'B'),lamp(7.9,5.2,'C')]}
-let selected=0,mode='select',heat=true,historyList=[],drag=null,start=null,image=null,source='',analysisImage=null,dirty=true
+let selected=0,selectedWindow=-1,activeWinKind='standard',winDrag=null,hoverEdge=null
+let mode='select',heat=true,historyList=[],drag=null,start=null,image=null,source='',analysisImage=null,dirty=true
 let left,topEdge,unit,zoom=1,offsetX=0,offsetY=0,pan=null
 function resetView(){
  zoom=1
@@ -917,7 +995,8 @@ function setMode(value){
  $('finish').hidden=mode!=='room'
  $('guide').textContent=mode==='room'?'방 모서리를 순서대로 찍고 영역 완성 · Esc 취소':''
  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode))
- $('hint').textContent={edit:'실을 클릭하고 꼭짓점을 드래그하세요. 변을 클릭하면 점 추가, 점을 우클릭하면 삭제합니다.',room:'첫 점을 다시 눌러도 닫힙니다. 실행 취소로 마지막 꼭짓점을 지울 수 있어요.',select:'조명을 선택하고 드래그하세요. 원 안의 숫자는 조명 번호입니다.',add:'도면을 클릭해 선택한 조명과 같은 사양으로 배치하세요.',probe:'도면에서 조도를 확인할 지점을 클릭하세요.',scale:'실제 길이를 아는 선분의 양 끝을 차례로 클릭하세요.'}[mode]
+ $('hint').textContent={edit:'실을 클릭하고 꼭짓점을 드래그하세요. 변을 클릭하면 점 추가, 점을 우클릭하면 삭제합니다.',room:'첫 점을 다시 눌러도 닫힙니다. 실행 취소로 마지막 꼭짓점을 지울 수 있어요.',window:'벽체 선분 위를 클릭하고 드래그해 창문 길이를 지정하세요. 기존 창문을 클릭하면 편집/삭제할 수 있습니다.',select:'조명 또는 창문을 선택하고 드래그하세요.',add:'도면을 클릭해 선택한 조명과 같은 사양으로 배치하세요.',probe:'도면에서 조도를 확인할 지점을 클릭하세요.',scale:'실제 길이를 아는 선분의 양 끝을 차례로 클릭하세요.'}[mode]
+ if(typeof syncWinBar==='function')syncWinBar()
  draw()
 }
 // Full-height structures confirmed in the viewer block direct light on the work plane.
@@ -1523,43 +1602,90 @@ function studyOptions(){
  for(const [id] of studyFields)opts[id]=id==='date14'?$(id).value:$(id).valueAsNumber
  return opts
 }
+function sunVector(northDeg=state.north||0,hour=state.sunHour??14,season=state.sunSeason||'equinox'){
+ const rad=Math.PI/180,lat=37.5665*rad,north=northDeg*rad
+ const decl=(season==='summer'?23.45:season==='winter'?-23.45:0)*rad
+ const ha=(15*(hour-12))*rad
+ const up=Math.sin(lat)*Math.sin(decl)+Math.cos(lat)*Math.cos(decl)*Math.cos(ha)
+ const east=-Math.cos(decl)*Math.sin(ha)
+ const northComp=Math.cos(lat)*Math.sin(decl)-Math.sin(lat)*Math.cos(decl)*Math.cos(ha)
+ // World plan coords: +X right, +Y down. When north=0, North is -Y, East is +X.
+ const sx=east*Math.cos(north)+northComp*Math.sin(north)
+ const sy=east*Math.sin(north)-northComp*Math.cos(north)
+ return {sx,sy,sz:up,up}
+}
+function windowSegment(w){
+ const room=state.rooms[w.roomIndex]
+ if(!room||!room.points[w.edgeIndex])return null
+ const pts=room.points,n=pts.length
+ const a=pts[w.edgeIndex],b=pts[(w.edgeIndex+1)%n]
+ const dx=b[0]-a[0],dy=b[1]-a[1],edgeLen=Math.hypot(dx,dy)
+ if(edgeLen<.05)return null
+ const sign=Math.sign(pts.reduce((sum,[x,y],i)=>{
+  const [u,v]=pts[(i+1)%n];return sum+x*v-y*u
+ },0))||1
+ const t0=clamp(Math.min(w.t0,w.t1),1),t1=clamp(Math.max(w.t0,w.t1),1)
+ const x1=a[0]+dx*t0,y1=a[1]+dy*t0,x2=a[0]+dx*t1,y2=a[1]+dy*t1
+ const len=Math.hypot(x2-x1,y2-y1)
+ // Outward normal (pointing outside the room polygon)
+ const nx=sign*dy/edgeLen,ny=-sign*dx/edgeLen
+ const sill=clamp(w.sill??.9,state.height-.1)
+ const top=Math.max(sill+.1,Math.min(w.kind==='curtain'?state.height:(w.top??2.1),state.height))
+ return {x1,y1,x2,y2,mx:(x1+x2)/2,my:(y1+y2)/2,nx,ny,len,edgeLen,t0,t1,sill,top,height:top-sill,transmit:w.transmit??65,room}
+}
 function windowGeometry(room,o){
  const edges=[]
- if(!o||!Array.isArray(o.edges))return edges
- const points=room.points
- const sign=Math.sign(points.reduce((sum,[x,y],i)=>{
-  const [a,b]=points[(i+1)%points.length]
-  return sum+x*b-y*a
- },0))
- for(const i of o.edges){
-  if(!Number.isInteger(i)||!points[i])continue
-  const [x,y]=points[i],[a,b]=points[(i+1)%points.length]
-  const length=Math.hypot(a-x,b-y)
-  if(length<.01)continue
-  edges.push({x:(x+a)/2,y:(y+b)/2,nx:sign*(b-y)/length,ny:sign*(x-a)/length,width:Math.min(length,o.glassWidth)})
+ if(o&&Array.isArray(o.edges)){
+  const points=room.points
+  const sign=Math.sign(points.reduce((sum,[x,y],i)=>{
+   const [a,b]=points[(i+1)%points.length]
+   return sum+x*b-y*a
+  },0))
+  for(const i of o.edges){
+   if(!Number.isInteger(i)||!points[i])continue
+   const [x,y]=points[i],[a,b]=points[(i+1)%points.length]
+   const length=Math.hypot(a-x,b-y)
+   if(length<.01)continue
+   edges.push({x:(x+a)/2,y:(y+b)/2,nx:sign*(b-y)/length,ny:sign*(x-a)/length,width:Math.min(length,o.glassWidth),height:Math.min(o.glassHeight,state.height),transmit:o.transmit})
+  }
+  return edges
+ }
+ const rIdx=state.rooms.indexOf(room)
+ if(rIdx<0||!Array.isArray(state.windows))return edges
+ for(const w of state.windows){
+  if(w.roomIndex!==rIdx)continue
+  const seg=windowSegment(w)
+  if(!seg||seg.len<.1)continue
+  edges.push({x:seg.mx,y:seg.my,nx:seg.nx,ny:seg.ny,width:seg.len,height:seg.height,transmit:seg.transmit})
  }
  return edges
 }
 function daylight(room,o=room.daylight,hour=o?.hour14){
- const windows=windowGeometry(room,o)
+ const useLive=!o||!Array.isArray(o.edges)||!o.edges.length
+ const windows=windowGeometry(room,useLive?null:o)
  if(!windows.length)return ()=>0
- const rad=Math.PI/180,lat=o.latitude14*rad,north=o.north14*rad
- const date=new Date(o.date14+'T00:00:00Z')
- const day=(date-Date.UTC(date.getUTCFullYear(),0,0))/86400000
- const decl=23.45*rad*Math.sin(2*Math.PI*(284+day)/365)
- const B=2*Math.PI*(day-81)/364
- const correction=9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B)
- const angle=(15*(hour-12)+o.longitude14-135+correction/4)*rad
- const up=Math.sin(lat)*Math.sin(decl)+Math.cos(lat)*Math.cos(decl)*Math.cos(angle)
+ let sx,sy,up
+ if(useLive){
+  const sv=sunVector(state.north||0,state.sunHour??14,state.sunSeason||'equinox')
+  sx=sv.sx;sy=sv.sy;up=sv.up
+ }else{
+  const rad=Math.PI/180,lat=o.latitude14*rad,north=o.north14*rad
+  const date=new Date(o.date14+'T00:00:00Z')
+  const day=(date-Date.UTC(date.getUTCFullYear(),0,0))/86400000
+  const decl=23.45*rad*Math.sin(2*Math.PI*(284+day)/365)
+  const B=2*Math.PI*(day-81)/364
+  const correction=9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B)
+  const angle=(15*(hour-12)+o.longitude14-135+correction/4)*rad
+  up=Math.sin(lat)*Math.sin(decl)+Math.cos(lat)*Math.cos(decl)*Math.cos(angle)
+  const east=-Math.cos(decl)*Math.sin(angle)
+  const n=Math.cos(lat)*Math.sin(decl)-Math.sin(lat)*Math.cos(decl)*Math.cos(angle)
+  sx=east*Math.cos(north)+n*Math.sin(north);sy=east*Math.sin(north)-n*Math.cos(north)
+ }
  if(!(up>0))return ()=>0
- const east=-Math.cos(decl)*Math.sin(angle)
- const n=Math.cos(lat)*Math.sin(decl)-Math.sin(lat)*Math.cos(decl)*Math.cos(angle)
- const sx=east*Math.cos(north)+n*Math.sin(north),sy=east*Math.sin(north)-n*Math.cos(north)
  const blocks=barriers(room)
- const height=Math.min(o.glassHeight,state.height)
  for(const w of windows){
   const incidence=Math.max(0,w.nx*sx+w.ny*sy)
-  w.light=(7000*up+75000*Math.sqrt(up)*incidence)*o.transmit/100*w.width*height/Math.PI
+  w.light=(7000*up+75000*Math.sqrt(up)*incidence)*(w.transmit??65)/100*w.width*(w.height??1.2)/Math.PI
  }
  return (x,y)=>{
   let sum=0
@@ -1572,7 +1698,7 @@ function daylight(room,o=room.daylight,hour=o?.hour14){
     const a=e.x-x,b=e.y-y,t=(a*e.dy-b*e.dx)/det,k=(a*dy-b*dx)/det
     return t>0&&t<.99999&&k>=0&&k<=1
    })
-   const z=Math.max(.1,state.height-state.plane-height/2)
+   const z=Math.max(.1,state.height-state.plane-(w.height??1.2)/2)
    if(!blocked)sum+=w.light*d*z/(dx*dx+dy*dy+z*z+w.width*w.width/4)**2
   }
   return sum
@@ -1858,7 +1984,12 @@ $('rename').onclick=()=>{
 }
 $('erase').onclick=()=>{
  if(!confirm('실 경계를 삭제할까요? 조명은 도면에 남습니다.'))return
- snapshot();state.rooms.splice(state.active,1);choose(-1)
+ snapshot()
+ const del=state.active
+ state.rooms.splice(del,1)
+ state.windows=(state.windows||[]).filter(w=>w.roomIndex!==del).map(w=>w.roomIndex>del?{...w,roomIndex:w.roomIndex-1}:w)
+ selectedWindow=-1
+ choose(-1)
 }
 function cross(a,b,c){return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])}
 function intersects(a,b,c,d){
@@ -1924,6 +2055,50 @@ function draw(){
   ctx.restore()
  })
  if(!image){ctx.save();ctx.scale(W/10,W/10);sample();ctx.restore()}
+ // Draw hovered wall edge in window mode, existing windows, and live drag preview
+ if(mode==='window'&&hoverEdge){
+  const r=state.rooms[hoverEdge.roomIndex]
+  if(r&&r.points[hoverEdge.edgeIndex]){
+   const a=r.points[hoverEdge.edgeIndex],b=r.points[(hoverEdge.edgeIndex+1)%r.points.length]
+   ctx.save();ctx.beginPath();ctx.moveTo(a[0]*unit,a[1]*unit);ctx.lineTo(b[0]*unit,b[1]*unit)
+   ctx.strokeStyle='rgba(14,165,233,.45)';ctx.lineWidth=8;ctx.lineCap='round';ctx.stroke();ctx.restore()
+  }
+ }
+ ;(state.windows||[]).forEach((w,wi)=>{
+  const seg=windowSegment(w)
+  if(!seg)return
+  const spec=WINDOW_TYPES[w.kind]||WINDOW_TYPES.standard
+  const sel=wi===selectedWindow
+  ctx.save()
+  ctx.beginPath();ctx.moveTo(seg.x1*unit,seg.y1*unit);ctx.lineTo(seg.x2*unit,seg.y2*unit)
+  ctx.strokeStyle='#ffffff';ctx.lineWidth=sel?10:8;ctx.lineCap='butt';ctx.stroke()
+  ctx.strokeStyle=sel?'#f97316':spec.color;ctx.lineWidth=sel?6:4.5;ctx.stroke()
+  // Glass centerline
+  ctx.strokeStyle='#e0f2fe';ctx.lineWidth=1.5;ctx.stroke()
+  if(sel||unit>35){
+   const label=spec.label+' '+seg.len.toFixed(1)+'m'
+   ctx.font='600 11px Pretendard,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
+   const lx=seg.mx*unit+seg.nx*16,ly=seg.my*unit+seg.ny*16
+   ctx.lineWidth=3;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.strokeText(label,lx,ly)
+   ctx.fillStyle=sel?'#c2410c':'#0369a1';ctx.fillText(label,lx,ly)
+  }
+  ctx.restore()
+ })
+ if(winDrag){
+  const seg=windowSegment(winDrag)
+  if(seg&&seg.len>.05){
+   ctx.save()
+   ctx.beginPath();ctx.moveTo(seg.x1*unit,seg.y1*unit);ctx.lineTo(seg.x2*unit,seg.y2*unit)
+   ctx.strokeStyle='#0284c7';ctx.lineWidth=7;ctx.lineCap='butt';ctx.stroke()
+   ctx.strokeStyle='#bae6fd';ctx.lineWidth=2;ctx.stroke()
+   const txt=(WINDOW_TYPES[winDrag.kind]?.label||'창문')+' '+seg.len.toFixed(2)+' m'
+   ctx.font='700 12px Pretendard,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
+   const lx=seg.mx*unit+seg.nx*20,ly=seg.my*unit+seg.ny*20
+   ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.strokeText(txt,lx,ly)
+   ctx.fillStyle='#0369a1';ctx.fillText(txt,lx,ly)
+   ctx.restore()
+  }
+ }
  state.lights.forEach((l,i)=>{
   ctx.globalAlpha=visible(locate(l.x,l.y))?1:.35
   const x=l.x*unit,y=l.y*unit,r=Math.max(3,Math.min(7,unit*.28))
@@ -1998,8 +2173,10 @@ function sync(){
  spec('kind')
  $('percent').textContent=(l?.dim??100)+'%'
  for(const key of ['height','plane'])$(key).value=state[key]
-
+ if(typeof syncWinBar==='function')syncWinBar()
+ if(typeof drawCompass==='function')drawCompass()
  draw()
+ if(typeof renderDollhouse==='function'&&!$('dollWrap').hidden)renderDollhouse()
 }
 function position(e){
  const r=canvas.getBoundingClientRect()
@@ -2041,6 +2218,75 @@ function preview(e){
 canvas.onpointerleave=()=>{$('snapMark').hidden=true}
 window.addEventListener('keydown',e=>{if(e.altKey)$('snapMark').hidden=true})
 canvas.oncontextmenu=e=>{if(mode==='edit')e.preventDefault()}
+function nearestWallEdge(x,y,maxPx=18){
+ let best=null,bestD=maxPx
+ state.rooms.forEach((r,roomIndex)=>{
+  if(!visible(roomIndex))return
+  const pts=r.points
+  for(let edgeIndex=0;edgeIndex<pts.length;edgeIndex++){
+   const a=pts[edgeIndex],b=pts[(edgeIndex+1)%pts.length]
+   const dx=b[0]-a[0],dy=b[1]-a[1],len2=dx*dx+dy*dy
+   if(len2<1e-6)continue
+   const t=clamp(((x-a[0])*dx+(y-a[1])*dy)/len2,1)
+   const px=a[0]+t*dx,py=a[1]+t*dy
+   const d=Math.hypot(x-px,y-py)*unit
+   if(d<bestD){bestD=d;best={roomIndex,edgeIndex,t,len:Math.sqrt(len2)}}
+  }
+ })
+ return best
+}
+function hitWindow(x,y,maxPx=14){
+ let best=-1,bestD=maxPx
+ ;(state.windows||[]).forEach((w,i)=>{
+  const seg=windowSegment(w)
+  if(!seg||!visible(w.roomIndex))return
+  const dx=seg.x2-seg.x1,dy=seg.y2-seg.y1,len2=dx*dx+dy*dy
+  if(len2<1e-6)return
+  const t=clamp(((x-seg.x1)*dx+(y-seg.y1)*dy)/len2,1)
+  const d=Math.hypot(x-(seg.x1+t*dx),y-(seg.y1+t*dy))*unit
+  if(d<bestD){bestD=d;best=i}
+ })
+ return best
+}
+function syncWinBar(){
+ const bar=$('winBar'),edit=$('winEdit'),hint=$('winHint')
+ const w=state.windows?.[selectedWindow]
+ bar.hidden=mode!=='window'&&!w
+ document.querySelectorAll('#winTypes button').forEach(b=>b.classList.toggle('active',b.dataset.wkind===(w?.kind||activeWinKind)))
+ if(w){
+  const seg=windowSegment(w)
+  edit.hidden=false;hint.hidden=true
+  $('winInfo').textContent=(WINDOW_TYPES[w.kind]?.label||'창문')+' · '+(seg?seg.len.toFixed(2)+'m':'')
+  $('winSill').value=+(w.sill??.9).toFixed(2)
+  $('winTop').value=+(w.kind==='curtain'?state.height:(w.top??2.1)).toFixed(2)
+ }else{
+  edit.hidden=true;hint.hidden=false
+ }
+}
+document.querySelectorAll('#winTypes button').forEach(b=>b.onclick=()=>{
+ activeWinKind=b.dataset.wkind
+ const spec=WINDOW_TYPES[activeWinKind]
+ const w=state.windows?.[selectedWindow]
+ if(w&&spec){
+  snapshot()
+  w.kind=activeWinKind;w.sill=spec.sill;w.top=activeWinKind==='curtain'?state.height:Math.min(spec.top,state.height);w.transmit=spec.transmit
+  dirty=true;sync()
+ }else syncWinBar()
+})
+$('winSill').onchange=()=>{
+ const w=state.windows?.[selectedWindow];if(!w)return
+ const v=clamp($('winSill').valueAsNumber||0,state.height-.2)
+ snapshot();w.sill=v;if(w.top<=v+.15)w.top=Math.min(state.height,v+.5);dirty=true;sync()
+}
+$('winTop').onchange=()=>{
+ const w=state.windows?.[selectedWindow];if(!w)return
+ const v=Math.max((w.sill||0)+.15,Math.min(state.height,$('winTop').valueAsNumber||state.height))
+ snapshot();w.top=v;dirty=true;sync()
+}
+$('winDelete').onclick=()=>{
+ if(selectedWindow<0||!state.windows?.[selectedWindow])return
+ snapshot();state.windows.splice(selectedWindow,1);selectedWindow=-1;dirty=true;sync()
+}
 canvas.onpointerdown=e=>{
  if(e.button===1){
   e.preventDefault()
@@ -2074,6 +2320,15 @@ canvas.onpointerdown=e=>{
   if(draft.length>=3&&Math.hypot(x-draft[0][0],y-draft[0][1])*unit<10)return $('finish').click()
   const target=nearby(e)||[x,y];if(!draft.some(p=>p[0]===target[0]&&p[1]===target[1]))draft.push(target);draw();return
  }
+ if(mode==='window'){
+  const hit=hitWindow(x,y)
+  if(hit>=0){selectedWindow=hit;syncWinBar();draw();return}
+  const edge=nearestWallEdge(x,y,20)
+  if(!edge){selectedWindow=-1;syncWinBar();$('hint').textContent='실의 벽체 선분 위를 클릭하고 드래그하세요.';draw();return}
+  const spec=WINDOW_TYPES[activeWinKind]||WINDOW_TYPES.standard
+  winDrag={roomIndex:edge.roomIndex,edgeIndex:edge.edgeIndex,t0:edge.t,t1:edge.t,kind:activeWinKind,sill:spec.sill,top:activeWinKind==='curtain'?state.height:Math.min(spec.top,state.height),transmit:spec.transmit}
+  drag=e.pointerId;canvas.setPointerCapture(drag);draw();return
+ }
  if(['add','probe'].includes(mode)&&!visible(locate(x,y))){
   $('hint').textContent='선택한 실 안을 클릭하세요. 영역이 없으면 실 그리기를 먼저 사용하세요.';return
  }
@@ -2099,7 +2354,10 @@ canvas.onpointerdown=e=>{
  }else if(mode==='probe'){
   snapshot();state.probe=[x,y]
  }else{
+  const wi=hitWindow(x,y)
   const i=state.lights.findLastIndex(l=>Math.hypot(l.x-x,l.y-y)*unit<17)
+  if(i<0&&wi>=0){selectedWindow=wi;selected=-1;sync();return}
+  selectedWindow=-1
   if(i<0){choose(locate(x,y));return}
   selected=i;drag=e.pointerId;canvas.setPointerCapture(drag);snapshot()
  }
@@ -2114,9 +2372,24 @@ canvas.onpointermove=e=>{
  }
  if(drag!==e.pointerId){
   if(mode==='room'||mode==='edit')preview(e)
+  if(mode==='window'){
+   const [wx,wy]=position(e)
+   hoverEdge=nearestWallEdge(wx,wy,20)
+   draw()
+  }
   return
  }
  const [x,y]=position(e)
+ if(mode==='window'&&winDrag){
+  const r=state.rooms[winDrag.roomIndex],pts=r?.points
+  if(pts&&pts[winDrag.edgeIndex]){
+   const a=pts[winDrag.edgeIndex],b=pts[(winDrag.edgeIndex+1)%pts.length]
+   const dx=b[0]-a[0],dy=b[1]-a[1],len2=dx*dx+dy*dy||1
+   winDrag.t1=clamp(((x-a[0])*dx+(y-a[1])*dy)/len2,1)
+   draw()
+  }
+  return
+ }
  if(mode==='edit'&&vertex>=0){
   const pts=state.rooms[state.active].points.slice()
   pts[vertex]=nearby(e)||[clamp(x,state.width),clamp(y,depth())]
@@ -2127,7 +2400,21 @@ canvas.onpointermove=e=>{
  Object.assign(state.lights[selected],{auto:false,x:clamp(x,state.width),y:clamp(y,depth())})
  dirty=true;draw()
 }
-canvas.onlostpointercapture=()=>{drag=null;pan=null;canvas.style.cursor=''}
+canvas.onpointerup=e=>{
+ if(mode==='window'&&winDrag&&drag===e.pointerId){
+  const seg=windowSegment(winDrag)
+  if(seg&&seg.len>=.25){
+   snapshot()
+   state.windows=state.windows||[]
+   state.windows.push({...winDrag,t0:seg.t0,t1:seg.t1})
+   selectedWindow=state.windows.length-1
+   winDrag=null;drag=null;dirty=true;sync()
+  }else{
+   winDrag=null;drag=null;draw()
+  }
+ }
+}
+canvas.onlostpointercapture=()=>{drag=null;pan=null;winDrag=null;canvas.style.cursor=''}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode))
 $('undo').onclick=()=>{if(draft.length){draft.pop();draw();return}if(historyList.length){[state,selected]=historyList.pop();start=null;sync()}}
 $('heat').onclick=()=>{heat=!heat;$('heat').textContent=heat?'히트맵 켜짐':'히트맵 꺼짐';draw()}
@@ -2623,6 +2910,10 @@ function pick(project,dropped){
     if(!Array.isArray(next.corners)||!next.corners.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))next.corners=[]
     next.rooms??=[];next.active=-1
     if(!['residential','office','commercial','industrial'].includes(next.buildingType))next.buildingType='residential'
+    if(!Array.isArray(next.windows))next.windows=[]
+    if(!Number.isFinite(next.north))next.north=0
+    if(!Number.isFinite(next.sunHour))next.sunHour=14
+    if(!['equinox','summer','winter'].includes(next.sunSeason))next.sunSeason='equinox'
     if(!Array.isArray(next.rooms)||!next.rooms.every(r=>typeof r.name==='string'&&(r.targetLux==null||(Number.isFinite(r.targetLux)&&r.targetLux>=0))&&r.points.every(p=>p.length===2&&p.every(Number.isFinite))&&valid(r.points)))throw Error()
     for(const r of next.rooms)if(r.structures!=null&&(!Array.isArray(r.structures)||r.structures.length>100||!r.structures.every(b=>b&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>0&&b.h>0)))throw Error()
     const positive=n=>Number.isFinite(n)&&n>0
@@ -2633,7 +2924,7 @@ function pick(project,dropped){
     const plan=await readPlan(f)
     if(!plan){$('hint').textContent='PDF 열기를 취소했습니다.';return}
     src=plan.src;analysis=plan.analysis
-    next={...state,rooms:plan.rooms,corners:plan.corners,active:-1,width:plan.width,ratio:plan.ratio,lights:[],probe:[plan.width/2,plan.width*plan.ratio/2]}
+    next={...state,rooms:plan.rooms,corners:plan.corners,windows:[],active:-1,width:plan.width,ratio:plan.ratio,lights:[],probe:[plan.width/2,plan.width*plan.ratio/2]}
    }else{
     src=await new Promise((resolve,reject)=>{
      const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(f)
@@ -2652,7 +2943,7 @@ function pick(project,dropped){
     const width=Number(prompt('여백을 포함한 이미지 전체 가로 길이 (m). 나중에 축척 도구로 조정할 수 있어요.','10'))
     if(!Number.isFinite(width)||width<=0)return
     const ratio=img.height/img.width
-    next={...state,corners:[],rooms:[],active:-1,width,ratio,probe:[width/2,width*ratio/2],lights:[],groups:{A:true,B:true,C:true}}
+    next={...state,corners:[],rooms:[],windows:[],active:-1,width,ratio,probe:[width/2,width*ratio/2],lights:[],groups:{A:true,B:true,C:true}}
    }
    if(!document.body.classList.contains('start')&&!confirm('현재 작업을 닫고 새 파일을 열까요?')){$('hint').textContent='열기를 취소했습니다.';return}
    // Preserve the visible state of legacy projects using individual brightness.
@@ -3230,5 +3521,421 @@ checkRevision()
   heatBtn.classList.add('active')
   heatBtn.addEventListener('click',()=>heatBtn.classList.toggle('active',heatBtn.textContent.includes('켜짐')))
  }
+})()
+
+// === North Compass Dial + 3D Dollhouse Wall/Window/Sun/Light Studio ===
+let dollYaw=-.48,dollPitch=.92,dollZoom=1,dollDrag=null
+let showSun=true,showLamp3d=true,cutaway=true
+
+function drawCompass(){
+ const c=$('compassCanvas');if(!c)return
+ const g=c.getContext('2d'),w=c.width,h=c.height,cx=w/2,cy=h/2,R=w*.41
+ g.clearRect(0,0,w,h)
+ // Outer ring
+ g.beginPath();g.arc(cx,cy,R,0,Math.PI*2)
+ g.fillStyle='#f8fafc';g.fill()
+ g.lineWidth=2;g.strokeStyle='#cbd5e1';g.stroke()
+ // Sun azimuth indicator on rim
+ const sv=sunVector(state.north||0,state.sunHour??14,state.sunSeason||'equinox')
+ if(sv.up>0){
+  const sa=Math.atan2(sv.sy,sv.sx)
+  const sx=cx+Math.cos(sa)*(R-1),sy=cy+Math.sin(sa)*(R-1)
+  g.beginPath();g.arc(sx,sy,6,0,Math.PI*2)
+  g.fillStyle='#f59e0b';g.fill();g.lineWidth=2;g.strokeStyle='#fff';g.stroke()
+ }
+ // Rotated compass rose (north=0 means North points up = -Y)
+ const rad=(state.north||0)*Math.PI/180
+ g.save();g.translate(cx,cy);g.rotate(rad)
+ // Ticks
+ for(let i=0;i<12;i++){
+  const a=i*Math.PI/6
+  g.beginPath()
+  g.moveTo(Math.sin(a)*(R-9), -Math.cos(a)*(R-9))
+  g.lineTo(Math.sin(a)*(R-3), -Math.cos(a)*(R-3))
+  g.strokeStyle=i%3===0?'#64748b':'#cbd5e1';g.lineWidth=i%3===0?2:1.2;g.stroke()
+ }
+ // North red-orange pointer
+ g.beginPath();g.moveTo(0,-R+14);g.lineTo(7,0);g.lineTo(-7,0);g.closePath()
+ g.fillStyle='#ea580c';g.fill()
+ // South slate pointer
+ g.beginPath();g.moveTo(0,R-16);g.lineTo(6,0);g.lineTo(-6,0);g.closePath()
+ g.fillStyle='#94a3b8';g.fill()
+ g.beginPath();g.arc(0,0,3.5,0,Math.PI*2);g.fillStyle='#fff';g.fill()
+ // N label
+ g.font='700 16px Pretendard,sans-serif';g.textAlign='center';g.textBaseline='middle'
+ g.fillStyle='#c2410c';g.fillText('N',0,-R+6)
+ g.restore()
+ const deg=Math.round(((state.north||0)%360+360)%360)
+ $('compassLabel').textContent='진북 N '+deg+'°'
+}
+;(function initCompass(){
+ const c=$('compassCanvas');if(!c)return
+ let dragging=false
+ const updateAngle=e=>{
+  const r=c.getBoundingClientRect()
+  const dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2)
+  if(Math.hypot(dx,dy)<4)return
+  let deg=Math.round(Math.atan2(dx,-dy)*180/Math.PI)
+  deg=((deg%360)+360)%360
+  if(e.shiftKey)deg=Math.round(deg/15)*15%360
+  state.north=deg
+  drawCompass()
+  dirty=true;draw()
+  if(!$('dollWrap').hidden)renderDollhouse()
+ }
+ c.onpointerdown=e=>{dragging=true;c.setPointerCapture(e.pointerId);updateAngle(e)}
+ c.onpointermove=e=>{if(dragging)updateAngle(e)}
+ c.onpointerup=c.onlostpointercapture=()=>{dragging=false}
+ drawCompass()
+})()
+
+function renderDollhouse(){
+ const wrap=$('dollWrap'),c=$('dollCanvas')
+ if(!c||wrap.hidden)return
+ const dpr=window.devicePixelRatio||1
+ const W=c.clientWidth||800,H=c.clientHeight||600
+ c.width=Math.round(W*dpr);c.height=Math.round(H*dpr)
+ const g=c.getContext('2d')
+ g.setTransform(dpr,0,0,dpr,0,0)
+
+ const sv=sunVector(state.north||0,state.sunHour??14,state.sunSeason||'equinox')
+ const dayAmt=showSun&&sv.up>0?clamp(sv.up*1.9,1):0
+ // Studio backdrop adapts softly to time of day
+ const bgTop=dayAmt>.15?'#f1f5f9':dayAmt>0?'#e6dfd8':'#18202c'
+ const bgBot=dayAmt>.15?'#e2e8f0':dayAmt>0?'#cfc8c2':'#0f1520'
+ const bg=g.createLinearGradient(0,0,0,H)
+ bg.addColorStop(0,bgTop);bg.addColorStop(1,bgBot)
+ g.fillStyle=bg;g.fillRect(0,0,W,H)
+
+ // Compute bounding box of all rooms
+ let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity
+ for(const r of state.rooms)for(const [x,y] of r.points){
+  if(x<minX)minX=x;if(y<minY)minY=y;if(x>maxX)maxX=x;if(y>maxY)maxY=y
+ }
+ if(!Number.isFinite(minX)){minX=0;minY=0;maxX=state.width;maxY=depth()}
+ const cx=(minX+maxX)/2,cy=(minY+maxY)/2
+ const span=Math.max(2,Math.hypot(maxX-minX,maxY-minY))
+ const wallH=state.height||2.6
+
+ // Camera orbit basis
+ const dist=span*1.75/dollZoom
+ const cp=Math.cos(dollPitch),sp=Math.sin(dollPitch)
+ const cyaw=Math.cos(dollYaw),syaw=Math.sin(dollYaw)
+ const camX=cx+dist*cp*syaw,camY=cy+dist*cp*cyaw,camZ=wallH*.35+dist*sp
+ // Look-at basis (right, up, forward)
+ const fx=cx-camX,fy=cy-camY,fz=wallH*.25-camZ,fl=Math.hypot(fx,fy,fz)||1
+ const fwd=[fx/fl,fy/fl,fz/fl]
+ const rx=-fwd[1],ry=fwd[0],rl=Math.hypot(rx,ry)||1
+ const right=[rx/rl,ry/rl,0]
+ const upVec=[fwd[1]*right[2]-fwd[2]*right[1],fwd[2]*right[0]-fwd[0]*right[2],fwd[0]*right[1]-fwd[1]*right[0]]
+ const focal=Math.min(W,H)*1.08
+
+ function proj(x,y,z){
+  const dx=x-camX,dy=y-camY,dz=z-camZ
+  const vz=dx*fwd[0]+dy*fwd[1]+dz*fwd[2]
+  if(vz<.1)return null
+  const vx=dx*right[0]+dy*right[1]+dz*right[2]
+  const vy=dx*upVec[0]+dy*upVec[1]+dz*upVec[2]
+  return [W/2+focal*vx/vz,H/2-focal*vy/vz,vz]
+ }
+ function polyPath(pts3){
+  const p2=[]
+  for(const p of pts3){const q=proj(p[0],p[1],p[2]);if(!q)return null;p2.push(q)}
+  g.beginPath()
+  p2.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]))
+  g.closePath()
+  return p2
+}
+
+ // Soft ground shadow under building plinth
+ g.save()
+ const pad=.45
+ const plinth=[[minX-pad,minY-pad,-.08],[maxX+pad,minY-pad,-.08],[maxX+pad,maxY+pad,-.08],[minX-pad,maxY+pad,-.08]]
+ if(polyPath(plinth)){
+  g.shadowColor='rgba(15,23,42,.22)';g.shadowBlur=28;g.shadowOffsetY=12
+  g.fillStyle=dayAmt>.15?'#dde3ea':'#1e2736';g.fill()
+ }
+ g.restore()
+
+ // 1. Draw each room floor + sunlight patches + artificial light pools
+ state.rooms.forEach((r,ri)=>{
+  const floor3=r.points.map(([x,y])=>[x,y,0])
+  const p2=polyPath(floor3)
+  if(!p2)return
+  const activeRoom=state.active===ri
+  const baseFloor=dayAmt>.15?(activeRoom?'#eef7f5':'#f6f7f9'):dayAmt>0?'#d9d6d0':'#283140'
+  g.save()
+  g.fillStyle=baseFloor;g.fill()
+  g.clip()
+  // Subtle architectural grid lines on floor
+  g.strokeStyle=dayAmt>.15?'rgba(148,163,184,.16)':'rgba(148,163,184,.08)';g.lineWidth=1
+  const step=1
+  for(let gx=Math.floor(minX);gx<=Math.ceil(maxX);gx+=step){
+   const a=proj(gx,minY,0),b=proj(gx,maxY,0)
+   if(a&&b){g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke()}
+  }
+  for(let gy=Math.floor(minY);gy<=Math.ceil(maxY);gy+=step){
+   const a=proj(minX,gy,0),b=proj(maxX,gy,0)
+   if(a&&b){g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke()}
+  }
+  // Geometric sunlight patches projected from windows belonging to this room
+  if(showSun&&sv.up>.04){
+   const k=1/Math.max(.14,sv.up)
+   for(const w of state.windows||[]){
+    if(w.roomIndex!==ri)continue
+    const seg=windowSegment(w)
+    if(!seg)continue
+    const inc=seg.nx*sv.sx+seg.ny*sv.sy
+    if(inc<=.02)continue
+    // Project 4 window corners along -sunVec onto floor z=0
+    const cast=(x,y,z)=>[x-sv.sx*z*k,y-sv.sy*z*k,0]
+    const quad=[
+     cast(seg.x1,seg.y1,seg.sill),
+     cast(seg.x2,seg.y2,seg.sill),
+     cast(seg.x2,seg.y2,seg.top),
+     cast(seg.x1,seg.y1,seg.top)
+    ]
+    const q2=polyPath(quad)
+    if(q2){
+     const alpha=Math.min(.62,(.24+.48*inc)*(seg.transmit/70)*Math.sqrt(sv.up))
+     const pWin=proj(seg.mx,seg.my,0),pFar=proj((quad[2][0]+quad[3][0])/2,(quad[2][1]+quad[3][1])/2,0)
+     if(pWin&&pFar){
+      const grad=g.createLinearGradient(pWin[0],pWin[1],pFar[0],pFar[1])
+      grad.addColorStop(0,'rgba(255,244,200,'+(alpha*1.15)+')')
+      grad.addColorStop(.7,'rgba(255,232,168,'+(alpha*.8)+')')
+      grad.addColorStop(1,'rgba(255,224,148,'+(alpha*.25)+')')
+      g.fillStyle=grad
+     }else g.fillStyle='rgba(255,238,180,'+alpha+')'
+     g.fill()
+    }
+   }
+  }
+  // Artificial lighting warm pools on floor
+  if(showLamp3d){
+   const boost=1.35-dayAmt*.65
+   for(const l of state.lights){
+    if(locate(l.x,l.y)!==ri||!state.groups[l.group]||l.dim<=0)continue
+    const p=proj(l.x,l.y,0)
+    if(!p)continue
+    const power=(l.flux*l.dim/100)/2200*boost
+    const rWorld=Math.max(.8,Math.min(2.8,(wallH-.2)*Math.tan(Math.min(130,l.angle)*Math.PI/360)*.85))
+    const radPx=Math.max(14,focal*rWorld/p[2])
+    const isLin=byName.get(l.kind)?.category==='라인 조명'
+    g.save()
+    if(isLin){
+     const segLen=linearSegmentLen(l.kind)
+     const ca=Math.cos(l.yaw||0),sa=Math.sin(l.yaw||0)
+     const p1=proj(l.x-ca*segLen*.5,l.y-sa*segLen*.5,0)
+     const p2b=proj(l.x+ca*segLen*.5,l.y+sa*segLen*.5,0)
+     if(p1&&p2b){
+      g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2b[0],p2b[1])
+      g.strokeStyle='rgba(255,214,130,'+Math.min(.48,.22*power)+')'
+      g.lineWidth=radPx*.95;g.lineCap='round';g.stroke()
+      g.strokeStyle='rgba(255,236,184,'+Math.min(.52,.28*power)+')'
+      g.lineWidth=radPx*.42;g.stroke()
+     }
+    }else{
+     const gr=g.createRadialGradient(p[0],p[1],0,p[0],p[1],radPx)
+     gr.addColorStop(0,'rgba(255,232,175,'+Math.min(.62,.36*power)+')')
+     gr.addColorStop(.5,'rgba(255,210,128,'+Math.min(.32,.18*power)+')')
+     gr.addColorStop(1,'rgba(255,200,110,0)')
+     g.fillStyle=gr;g.beginPath();g.arc(p[0],p[1],radPx,0,Math.PI*2);g.fill()
+    }
+    g.restore()
+   }
+  }
+  g.restore()
+  // Room outline on floor
+  polyPath(floor3);g.strokeStyle=activeRoom?'#f97316':'rgba(100,116,139,.35)';g.lineWidth=activeRoom?2:1;g.stroke()
+ })
+
+ // 2. Collect all 3D wall panels, window glass panes, mullions, and structure pillars
+ const faces=[]
+ const pushQuad=(pts3,fill,stroke,alpha=1)=>{
+  const c3=pts3.reduce((a,b)=>[a[0]+b[0]/pts3.length,a[1]+b[1]/pts3.length,a[2]+b[2]/pts3.length],[0,0,0])
+  const d=(c3[0]-camX)*fwd[0]+(c3[1]-camY)*fwd[1]+(c3[2]-camZ)*fwd[2]
+  faces.push({pts3,fill,stroke,alpha,d})
+ }
+ const wallShade=(nx,ny)=>{
+  const sunDot=showSun&&sv.up>0?Math.max(0,nx*sv.sx+ny*sv.sy)*.22:0
+  const base=dayAmt>.15?(232+Math.round(sunDot*85)-Math.round(Math.abs(nx)*14+Math.abs(ny)*8)):dayAmt>0?185:62
+  const v=Math.max(40,Math.min(252,base))
+  return 'rgb('+v+','+Math.min(254,v+2)+','+Math.min(255,v+5)+')'
+ }
+ const wallStroke=dayAmt>.15?'rgba(148,163,184,.55)':'rgba(148,163,184,.25)'
+ const wallThick=.11
+
+ state.rooms.forEach((r,ri)=>{
+  const pts=r.points,n=pts.length
+  const sign=Math.sign(pts.reduce((sum,[x,y],i)=>{const [u,v]=pts[(i+1)%n];return sum+x*v-y*u},0))||1
+  for(let ei=0;ei<n;ei++){
+   const a=pts[ei],b=pts[(ei+1)%n]
+   const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)
+   if(len<.05)continue
+   const nx=sign*dy/len,ny=-sign*dx/len
+   const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2
+   const toCamX=camX-mx,toCamY=camY-my,toCamL=Math.hypot(toCamX,toCamY)||1
+   const facingCam=(nx*toCamX+ny*toCamY)/toCamL
+   const isFrontCut=cutaway&&facingCam>.35
+   const hEdge=isFrontCut?Math.min(.55,wallH):wallH
+
+   const wins=(state.windows||[]).filter(w=>w.roomIndex===ri&&w.edgeIndex===ei)
+    .map(w=>({w,seg:windowSegment(w)})).filter(x=>x.seg&&x.seg.len>.05)
+    .sort((u,v)=>u.seg.t0-v.seg.t0)
+
+   const addWallSpan=(t0,t1,z0,z1)=>{
+    if(t1-t0<1e-4||z1-z0<.02)return
+    const x1=a[0]+dx*t0,y1=a[1]+dy*t0,x2=a[0]+dx*t1,y2=a[1]+dy*t1
+    const col=wallShade(nx,ny)
+    pushQuad([[x1,y1,z0],[x2,y2,z0],[x2,y2,z1],[x1,y1,z1]],col,wallStroke)
+    // Top cap thickness for clean architectural wall silhouette
+    if(Math.abs(z1-hEdge)<.03){
+     const ox=nx*wallThick,oy=ny*wallThick
+     pushQuad([[x1,y1,z1],[x2,y2,z1],[x2+ox,y2+oy,z1],[x1+ox,y1+oy,z1]],dayAmt>.15?'#ffffff':'#475569',wallStroke)
+    }
+   }
+   let cur=0
+   for(const {w,seg} of wins){
+    addWallSpan(cur,seg.t0,0,hEdge)
+    const sillH=Math.min(seg.sill,hEdge)
+    const topH=Math.min(seg.top,hEdge)
+    addWallSpan(seg.t0,seg.t1,0,sillH)
+    addWallSpan(seg.t0,seg.t1,topH,hEdge)
+    // Translucent glass pane + frame
+    if(topH>sillH+.04){
+     const x1=seg.x1,y1=seg.y1,x2=seg.x2,y2=seg.y2
+     const glassFill=w.kind==='curtain'?'rgba(56,189,248,.28)':'rgba(125,211,252,.32)'
+     pushQuad([[x1,y1,sillH],[x2,y2,sillH],[x2,y2,topH],[x1,y1,topH]],glassFill,'rgba(14,165,233,.85)')
+     // Curtain wall mullions
+     if(w.kind==='curtain'&&seg.len>1.4){
+      const panes=Math.max(2,Math.round(seg.len/1.2))
+      for(let m=1;m<panes;m++){
+       const f=m/panes,mx2=x1+(x2-x1)*f,my2=y1+(y2-y1)*f
+       pushQuad([[mx2,my2,sillH],[mx2+dx*.006,my2+dy*.006,sillH],[mx2+dx*.006,my2+dy*.006,topH],[mx2,my2,topH]],'rgba(241,245,249,.9)','rgba(148,163,184,.7)')
+      }
+     }
+    }
+    cur=Math.max(cur,seg.t1)
+   }
+   addWallSpan(cur,1,0,hEdge)
+  }
+  // Extrude interior structures (columns/blocks)
+  for(const b of r.structures||[]){
+   const z1=wallH
+   const c0=[b.x,b.y],c1=[b.x+b.w,b.y],c2=[b.x+b.w,b.y+b.h],c3=[b.x,b.y+b.h]
+   pushQuad([[...c0,0],[...c1,0],[...c1,z1],[...c0,z1]],wallShade(0,-1),wallStroke)
+   pushQuad([[...c1,0],[...c2,0],[...c2,z1],[...c1,z1]],wallShade(1,0),wallStroke)
+   pushQuad([[...c2,0],[...c3,0],[...c3,z1],[...c2,z1]],wallShade(0,1),wallStroke)
+   pushQuad([[...c3,0],[...c0,0],[...c0,z1],[...c3,z1]],wallShade(-1,0),wallStroke)
+   pushQuad([[...c0,z1],[...c1,z1],[...c2,z1],[...c3,z1]],dayAmt>.15?'#ffffff':'#475569',wallStroke)
+  }
+ })
+
+ // Painter's sort back-to-front (largest camera depth first)
+ faces.sort((a,b)=>b.d-a.d)
+ for(const f of faces){
+  if(!polyPath(f.pts3))continue
+  g.fillStyle=f.fill;g.fill()
+  if(f.stroke){g.strokeStyle=f.stroke;g.lineWidth=1;g.stroke()}
+ }
+
+ // 3. Draw glowing 3D fixtures (linear strips, panels, downlights, pendants)
+ if(showLamp3d){
+  for(const l of state.lights){
+   const on=state.groups[l.group]&&l.dim>0
+   const cat=byName.get(l.kind)?.category||''
+   const isLin=cat==='라인 조명',isPend=cat==='펜던트',isPanel=cat==='면조명'
+   const z=isPend?Math.max(1.4,wallH-.65):wallH-.06
+   if(isLin){
+    const half=linearSegmentLen(l.kind)*.48
+    const ca=Math.cos(l.yaw||0),sa=Math.sin(l.yaw||0)
+    const p1=proj(l.x-ca*half,l.y-sa*half,z),p2=proj(l.x+ca*half,l.y+sa*half,z)
+    if(!p1||!p2)continue
+    g.save()
+    g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1])
+    g.strokeStyle=on?'rgba(255,232,163,.95)':'#64748b';g.lineWidth=on?6:3;g.lineCap='round'
+    if(on){g.shadowColor='#fbbf24';g.shadowBlur=14}
+    g.stroke()
+    if(on){g.strokeStyle='#ffffff';g.lineWidth=2.5;g.stroke()}
+    g.restore()
+   }else{
+    const p=proj(l.x,l.y,z)
+    if(!p)continue
+    g.save()
+    if(isPend){
+     const topP=proj(l.x,l.y,wallH)
+     if(topP){g.beginPath();g.moveTo(topP[0],topP[1]);g.lineTo(p[0],p[1]);g.strokeStyle='#475569';g.lineWidth=1.4;g.stroke()}
+    }
+    const rPx=Math.max(3,Math.min(11,focal*(isPanel?.18:cat==='직부등'?.14:.06)/p[2]))
+    g.beginPath()
+    if(isPanel)g.rect(p[0]-rPx,p[1]-rPx,rPx*2,rPx*2)
+    else g.arc(p[0],p[1],rPx,0,Math.PI*2)
+    g.fillStyle=on?'#fff7d6':'#64748b'
+    if(on){g.shadowColor='#f59e0b';g.shadowBlur=12}
+    g.fill()
+    g.strokeStyle=on?'#f59e0b':'#334155';g.lineWidth=1.2;g.stroke()
+    g.restore()
+   }
+  }
+ }
+
+ // Room name labels floating softly on floor
+ g.save()
+ g.font='600 12px Pretendard,sans-serif';g.textAlign='center';g.textBaseline='middle'
+ for(const r of state.rooms){
+  const f=roomFrame(r),[wx,wy]=f.toWorld(f.cx,f.cy)
+  const p=proj(wx,wy,.05)
+  if(!p)continue
+  g.lineWidth=3;g.strokeStyle=dayAmt>.15?'rgba(255,255,255,.85)':'rgba(15,23,42,.85)'
+  g.strokeText(r.name,p[0],p[1])
+  g.fillStyle=dayAmt>.15?'#334155':'#e2e8f0'
+  g.fillText(r.name,p[0],p[1])
+ }
+ g.restore()
+
+ const altDeg=Math.max(0,Math.round(Math.asin(clamp(sv.up,1))*180/Math.PI))
+ $('dollBadge').textContent=(sv.up>0?'태양 고도 '+altDeg+'°':'야간')+' · 창 '+(state.windows?.length||0)+'개 · 조명 '+state.lights.length+'개'
+}
+
+;(function initDollhouseUI(){
+ const v2=$('view2dBtn'),v3=$('viewDollBtn'),wrap=$('dollWrap'),c=$('dollCanvas')
+ const setView=is3d=>{
+  wrap.hidden=!is3d
+  v2.classList.toggle('active',!is3d);v2.setAttribute('aria-selected',String(!is3d))
+  v3.classList.toggle('active',is3d);v3.setAttribute('aria-selected',String(is3d))
+  $('winBar').hidden=is3d||(mode!=='window'&&!state.windows?.[selectedWindow])
+  if(is3d)renderDollhouse()
+  else draw()
+ }
+ v2.onclick=()=>setView(false)
+ v3.onclick=()=>setView(true)
+ c.onpointerdown=e=>{dollDrag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:dollYaw,pitch:dollPitch};c.setPointerCapture(e.pointerId)}
+ c.onpointermove=e=>{
+  if(!dollDrag||dollDrag.id!==e.pointerId)return
+  dollYaw=dollDrag.yaw+(e.clientX-dollDrag.x)*.008
+  dollPitch=Math.max(.32,Math.min(1.48,dollDrag.pitch+(e.clientY-dollDrag.y)*.007))
+  renderDollhouse()
+ }
+ c.onpointerup=c.onlostpointercapture=()=>{dollDrag=null}
+ c.addEventListener('wheel',e=>{
+  e.preventDefault()
+  dollZoom=Math.max(.55,Math.min(2.6,dollZoom*Math.exp(-e.deltaY*.0012)))
+  renderDollhouse()
+ },{passive:false})
+ const fmtHour=h=>{const hh=Math.floor(h),mm=h%1?'30':'00';return String(hh).padStart(2,'0')+':'+mm}
+ $('sunHour').value=state.sunHour??14
+ $('sunHourText').textContent=fmtHour(state.sunHour??14)
+ $('sunHour').oninput=()=>{
+  state.sunHour=$('sunHour').valueAsNumber
+  $('sunHourText').textContent=fmtHour(state.sunHour)
+  drawCompass();dirty=true;renderDollhouse()
+ }
+ $('sunSeason').value=state.sunSeason||'equinox'
+ $('sunSeason').onchange=()=>{state.sunSeason=$('sunSeason').value;drawCompass();dirty=true;renderDollhouse()}
+ $('toggleSun').onclick=()=>{showSun=!showSun;$('toggleSun').classList.toggle('active',showSun);$('toggleSun').textContent=showSun?'햇빛 켜짐':'햇빛 꺼짐';renderDollhouse()}
+ $('toggleLamp3d').onclick=()=>{showLamp3d=!showLamp3d;$('toggleLamp3d').classList.toggle('active',showLamp3d);$('toggleLamp3d').textContent=showLamp3d?'조명 켜짐':'조명 꺼짐';renderDollhouse()}
+ $('toggleCutaway').onclick=()=>{cutaway=!cutaway;$('toggleCutaway').classList.toggle('active',cutaway);renderDollhouse()}
+ $('resetDoll').onclick=()=>{dollYaw=-.48;dollPitch=.92;dollZoom=1;renderDollhouse()}
+ window.addEventListener('resize',()=>{if(!wrap.hidden)renderDollhouse()})
 })()
 </script></html>

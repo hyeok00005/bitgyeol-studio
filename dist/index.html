@@ -23,7 +23,15 @@ body.start header,body.start main,body:not(.start) #landing{display:none}
 <footer><button id="snap" class="active" aria-pressed="true" title="Alt를 누르면 일시 해제">코너 스냅</button><button id="fit" title="전체 도면 보기">전체 보기</button><b id="zoom"></b><small>Ctrl + 휠 확대·축소 · 휠 버튼 드래그 이동</small><button id="heat">히트맵 켜짐</button>0 <div class="scale"></div> 800+ lx <span class="push" id="size"></span></footer>
 <p id="hint"></p>
 </article>
-<aside><h2>실별 평균 직접 조도</h2><div id="stats"></div><p>지정한 실 안의 조명만 계산합니다. 실 경계는 빛을 차단하는 것으로 가정합니다.</p><hr><h2>실별 목표 조도</h2>
+<aside><h2>조명 자동 배치</h2>
+<label for="autoKind">조명 종류</label>
+<select id="autoKind"><option value="65">다운라이트 · 65°</option><option value="30">스포트라이트 · 30°</option><option value="110">광각등 · 110°</option></select>
+<label>미설정 실 목표 (lx)<input id="fallback" type="number" min="1" max="5000" value="300"></label>
+<label>등기구 광속 (lm)<input id="autoFlux" type="number" min="100" max="100000" value="3000"></label>
+<p>벽에서 0.3 m 이상 · 수동 조명 유지</p>
+<button class="dark" id="allLights">전체 실 배치</button> <button id="oneLight">선택 실</button>
+<p id="report" role="status"></p><button id="schedule">배치 좌표 CSV</button>
+<p>도면 좌측 상단 기준, 오른쪽 X · 아래쪽 Y. 현장 적용 전 천장 구조와 설비 간섭을 확인하세요.</p><hr><h2>실별 평균 직접 조도</h2><div id="stats"></div><p>지정한 실 안의 조명만 계산합니다. 실 경계는 빛을 차단하는 것으로 가정합니다.</p><hr><h2>실별 목표 조도</h2>
 <label for="goal"><span id="goalName" style="overflow-wrap:anywhere"></span><input id="goal" type="number" min="0" step="any" placeholder="미설정" aria-label="목표 조도 (lx)" style="flex-shrink:0"> lx</label>
 <small id="goalHelp" role="status"></small><hr><h2>측정점 직접 조도</h2><output id="lux"></output> lx
 <p id="detail"></p><hr>
@@ -141,7 +149,7 @@ function rebuild(fn){
    data.data[4*i+3]=166
   }
   pen.putImageData(data,0,0)
-  layers.push({tile,x0,y0,w,h})
+  layers.push({tile,x0,y0,w,h,average:count?total/count:0})
   const button=document.createElement('button')
   button.style.cssText='display:block;width:100%;margin:5px 0;text-align:left;overflow-wrap:anywhere'
   button.textContent=name+' · '+lamps.length+'등 · '+(count?Math.round(total/count)+' lx':'—')
@@ -153,6 +161,115 @@ function rebuild(fn){
  })
  if(!layers.length)$('stats').textContent='실 그리기로 분석할 영역을 지정하세요.'
  dirty=false
+}
+function grid(room,index,pitch,existing){
+ const points=room.points
+ let longest=0,angle=0
+ points.forEach(([x,y],i)=>{
+  const [u,v]=points[(i+1)%points.length]
+  const length=Math.hypot(u-x,v-y)
+  if(length>longest){longest=length;angle=Math.atan2(v-y,u-x)}
+ })
+ const c=Math.cos(angle),s=Math.sin(angle)
+ const xs=points.map(([x,y])=>x*c+y*s),ys=points.map(([x,y])=>y*c-x*s)
+ const left=Math.min(...xs),bottom=Math.min(...ys)
+ const w=Math.max(...xs)-left,h=Math.max(...ys)-bottom
+ const cols=Math.max(1,Math.floor(w/pitch+.5)),rows=Math.max(1,Math.floor(h/pitch+.5))
+ if(cols*rows>5000)throw Error('배치 수가 너무 많습니다. 축척과 광속을 확인하세요.')
+ const result=[]
+ for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+  const u=left+w*(i+.5)/cols,v=bottom+h*(j+.5)/rows
+  const x=u*c-v*s,y=u*s+v*c
+  if(locate(x,y)!==index||existing.some(l=>Math.hypot(l.x-x,l.y-y)<.6))continue
+  const nearWall=points.some(([a,b],k)=>{
+   const end=points[(k+1)%points.length],dx=end[0]-a,dy=end[1]-b
+   const t=clamp(((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1),1)
+   return Math.hypot(x-a-t*dx,y-b-t*dy)<.3
+  })
+  if(!nearWall)result.push({x,y})
+ }
+ return result
+}
+function arrange(all){
+ if(!state.rooms.length||(!all&&state.active<0))return alert('먼저 실을 지정하세요.')
+ const angle=Number($('autoKind').value)
+ const kind=$('kind').options[$('autoKind').selectedIndex].text
+ const flux=$('autoFlux').valueAsNumber,fallback=$('fallback').valueAsNumber
+ if(!(flux>=100&&flux<=100000&&fallback>=1&&fallback<=5000))return alert('광속과 목표 조도를 확인하세요.')
+ const group=Object.keys(state.groups).find(k=>state.groups[k])
+ if(!group)return alert('사용할 회로를 하나 켜세요.')
+ const targets=state.rooms.map((r,i)=>all||i===state.active?r.targetLux??fallback:null)
+ const keep=state.lights.filter(l=>!l.auto||targets[locate(l.x,l.y)]==null)
+ if(keep.length!==state.lights.length&&!confirm('해당 실의 기존 자동 배치를 다시 계산할까요?'))return
+ const previous=state.lights
+ const plans=[]
+ try{
+  state.lights=keep
+  rebuild(prepare())
+  targets.forEach((goal,i)=>{
+   if(goal==null)return
+   const need=goal-layers[i].average
+   if(need<=0)return
+   const room=state.rooms[i]
+   let pitch=Math.max(.65,Math.sqrt(flux*.78/need))
+   let positions=[]
+   for(let attempt=0;attempt<6;attempt++){
+    const candidate=grid(room,i,pitch,keep)
+    if(candidate.length>=positions.length)positions=candidate
+    if(!positions.length){pitch=Math.max(.65,pitch*.75);continue}
+    const fixtures=positions.map(({x,y})=>({...lamp(x,y,group),flux,angle,kind,auto:true}))
+    state.lights=fixtures
+    const functions=prepare()
+    const {x0,y0,w,h}=layers[i]
+    let sum=0,count=0
+    for(let row=0;row<30;row++)for(let col=0;col<30;col++){
+     const x=x0+(col+.5)*w/30,y=y0+(row+.5)*h/30
+     if(!inside(room.points,x,y))continue
+     count++
+     for(const f of functions)sum+=f(x,y)
+    }
+    const mean=sum/Math.max(count,1)
+    if(mean>=need||pitch<=.65||attempt===5){
+     const dim=Math.min(100,Math.ceil(100*need/(mean||1)))
+     plans.push(...fixtures.map(l=>({...l,dim})))
+     break
+    }
+    pitch=Math.max(.65,pitch*Math.min(.92,Math.sqrt(mean/need)))
+   }
+  })
+ }catch(error){alert(error.message);return}
+ finally{state.lights=previous;dirty=true;draw()}
+ snapshot()
+ targets.forEach((goal,i)=>{if(goal!=null)state.rooms[i].targetLux=goal})
+ state.lights=keep.concat(plans)
+ selected=plans.length?keep.length:-1
+ if(all)state.active=-1
+ setMode('select');sync()
+ let adjusted=false
+ targets.forEach((goal,i)=>{
+  if(goal==null||layers[i].average>=goal)return
+  for(const l of plans){
+   if(l.dim<100&&locate(l.x,l.y)===i){
+    l.dim=Math.min(100,l.dim+Math.max(1,Math.ceil(l.dim*(goal/layers[i].average-1))))
+    adjusted=true
+   }
+  }
+ })
+ if(adjusted)sync()
+ const short=targets.filter((goal,i)=>goal!=null&&layers[i].average<goal).length
+ $('report').textContent='자동 배치 '+plans.length+'등 · 목표 미달 '+short+'실'
+}
+$('allLights').onclick=()=>arrange(true)
+$('oneLight').onclick=()=>arrange(false)
+$('schedule').onclick=()=>{
+ const rows=['번호,실,종류,X(mm),Y(mm),천장고(mm),광속(lm),빔각,밝기(%),회로,점등']
+ state.lights.forEach((l,i)=>{
+  const name=state.rooms[locate(l.x,l.y)]?.name||'영역 밖'
+  const safe=name.replace(/^[\s=+@-]+/,'').replaceAll('"','""')
+  rows.push([i+1,'"'+safe+'"',['다운라이트','스포트라이트','광각등'].includes(l.kind)?l.kind:'기타',Math.round(l.x*1000),Math.round(l.y*1000),Math.round(state.height*1000),Number(l.flux),Number(l.angle),Number(l.dim),l.group,state.groups[l.group]?'ON':'OFF'].join(','))
+ })
+ const url=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv'}))
+ download(url,'빛결_조명배치.csv');setTimeout(()=>URL.revokeObjectURL(url),5000)
 }
 const goal=$('goal')
 let goalRoom
@@ -257,10 +374,10 @@ function draw(){
  if(!image){ctx.save();ctx.scale(W/10,W/10);sample();ctx.restore()}
  state.lights.forEach((l,i)=>{
   ctx.globalAlpha=visible(locate(l.x,l.y))?1:.35
-  ctx.beginPath();ctx.arc(l.x*unit,l.y*unit,12,0,2*Math.PI)
+  ctx.beginPath();ctx.arc(l.x*unit,l.y*unit,Math.min(12,Math.max(3,unit*.45)),0,2*Math.PI)
   ctx.fillStyle=state.groups[l.group]?'#242832':'#888';ctx.fill()
   ctx.strokeStyle=i===selected?'#ff741c':'white';ctx.lineWidth=i===selected?4:2;ctx.stroke()
-  ctx.font='bold 12px sans-serif';ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText(i+1,l.x*unit,l.y*unit+4)
+  ctx.font='bold 12px sans-serif';ctx.fillStyle='white';ctx.textAlign='center';if(unit>22)ctx.fillText(i+1,l.x*unit,l.y*unit+4)
  })
  ctx.globalAlpha=1
  if(draft.length){
@@ -287,6 +404,7 @@ function draw(){
  $('size').textContent=state.width.toFixed(2)+' × '+depth().toFixed(2)+' m'
 }
 function sync(){
+ $('report').textContent=""
  dirty=true
  $('room').replaceChildren(new Option('전체 실',-1),...state.rooms.map((r,i)=>new Option(r.name,i)))
  $('room').value=state.active
@@ -391,7 +509,7 @@ canvas.onpointerdown=e=>{
   }
   setMode('select')
  }else if(mode==='add'){
-  snapshot();state.lights.push({...state.lights[selected]||lamp(x,y),x,y});selected=state.lights.length-1
+  snapshot();state.lights.push({...state.lights[selected]||lamp(x,y),x,y,auto:false});selected=state.lights.length-1
  }else if(mode==='probe'){
   snapshot();state.probe=[x,y]
  }else{
@@ -420,7 +538,7 @@ canvas.onpointermove=e=>{
   return
  }
  if(!visible(locate(x,y)))return
- Object.assign(state.lights[selected],{x:clamp(x,state.width),y:clamp(y,depth())})
+ Object.assign(state.lights[selected],{auto:false,x:clamp(x,state.width),y:clamp(y,depth())})
  dirty=true;draw()
 }
 canvas.onlostpointercapture=()=>{drag=null;pan=null;canvas.style.cursor=''}
@@ -430,7 +548,7 @@ $('heat').onclick=()=>{heat=!heat;$('heat').textContent=heat?'히트맵 켜짐':
 $('copy').onclick=()=>{
  snapshot();const l=state.lights[selected]
  const x=l.x+state.width*(l.x>state.width/2?-.05:.05)
- state.lights.push({...l,x:locate(x,l.y)===locate(l.x,l.y)?x:l.x})
+ state.lights.push({...l,auto:false,x:locate(x,l.y)===locate(l.x,l.y)?x:l.x})
  selected=state.lights.length-1;sync()
 }
 $('remove').onclick=()=>{snapshot();state.lights.splice(selected,1);selected=Math.min(selected,state.lights.length-1);sync()}
@@ -443,6 +561,7 @@ for(const key of ['height','plane','flux','dim','angle','group','kind']){
   }
   snapshot()
   const target=['height','plane'].includes(key)?state:state.lights[selected]
+  if(target!==state)target.auto=false
   target[key]=v
   if(key==='kind')target.angle=[65,30,110][el.selectedIndex]
   sync()

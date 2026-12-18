@@ -37,7 +37,8 @@ body.start header,body.start main,body:not(.start) #landing{display:none}
 </article>
 <aside><h2>조명 자동 배치</h2>
 <label for="autoKind">조명 종류</label>
-<select id="autoKind"><option value="65">다운라이트 · 65°</option><option value="30">스포트라이트 · 30°</option><option value="110">광각등 · 110°</option></select>
+<select id="autoKind"><option value="65">다운라이트 · 65°</option><option value="30">스포트라이트 · 30°</option><option value="110">광각등 · 110°</option></select><button class="catalogBtn" id="pickAuto">종류별 조명 찾기 ›</button><div class="spec" id="autoSpec"></div>
+<label>빔 각도 (°)<input type="number" id="autoAngle" min="5" max="170" value="65"></label>
 <label>미설정 실 목표 (lx)<input id="fallback" type="number" min="1" max="5000" value="300"></label>
 <label>등기구 광속 (lm)<input id="autoFlux" type="number" min="100" max="100000" value="3000"></label>
 <p>벽에서 0.3 m 이상 · 수동 조명 유지</p>
@@ -49,7 +50,7 @@ body.start header,body.start main,body:not(.start) #landing{display:none}
 <p id="detail"></p><hr>
 <h2 id="selected">조명 설정</h2>
 <fieldset id="settings">
-<select id="kind"><option>다운라이트</option><option>스포트라이트</option><option>광각등</option></select>
+<select id="kind"><option>다운라이트</option><option>스포트라이트</option><option>광각등</option></select><button class="catalogBtn" id="pickOne">종류별 조명 찾기 ›</button><div class="spec" id="oneSpec"></div>
 <label>광속 (lm)<input type=number id="flux" min=1 max=100000></label>
 <label>빔 각도 (°)<input type=number id="angle" min=5 max=170></label>
 <label>회로<select id="group" style="width:108px"><option>A</option><option>B</option><option>C</option></select></label>
@@ -61,12 +62,123 @@ body.start header,body.start main,body:not(.start) #landing{display:none}
 <label>측정면 (m)<input type=number id="plane" min="0" step=".1" max="49.9"></label>
 <p>수직 하향 등기구의 광속과 빔 각도로 추정한 직접광입니다. 실 내부 장애물, 반사광, 자연광은 계산에서 제외합니다.</p>
 </aside></main>
+<style>
+#picker{width:min(480px,95vw);border:none;border-radius:18px;padding:21px;color:#242830;box-shadow:0 18px 65px #14233138}
+#picker::backdrop{background:#15223166}
+#picker h2{font-size:19px;margin:5px 0 18px}
+#cats{display:grid;grid-template-columns:repeat(3,1fr);background:#f4f5f7;padding:5px;border-radius:14px}
+#picker button{font-size:13px;padding:9px 7px;border:0;border-radius:14px;background:#f4f5f7;color:#595e67}
+#picker button[aria-pressed=true]{background:#263746;color:white}
+#filters{display:grid;gap:7px;margin:12px 0}
+#filters div{display:flex;flex-wrap:wrap;gap:5px}
+#models{max-height:40vh;overflow:auto}
+#models button{width:100%;display:flex;align-items:center;gap:12px;background:white;text-align:left;border-radius:9px;border-bottom:1px solid #eee;padding:12px;color:#242830}
+#models button:hover,#models button[aria-pressed=true]{background:#fff2e7;color:#843e09}
+#models small{display:block;margin-top:5px;font-size:12px;color:#555f69}
+#picker p,.spec{font-size:12px;color:#626974;line-height:1.55}
+.catalogBtn{width:100%;margin-top:7px;font-weight:600}
+</style>
+<dialog id="picker" aria-labelledby="pickTitle"><button id="closePick" style="float:right">닫기</button><h2 id="pickTitle">조명 선택</h2>
+<div id="cats"></div><div id="filters"></div>
+<p>첨부 목록 8종의 W·lm을 적용했습니다. 빔 각도는 추정값이며 예시 모델은 모든 값이 가정입니다. 모든 등은 천장에서 아래로 비추는 점광원으로 근사합니다.</p>
+<div id="models"></div></dialog>
 <script>
 const $=id=>document.getElementById(id)
 const canvas=$('plan'), ctx=canvas.getContext('2d')
 
 const lamp=(x,y,group='A')=>({x,y,group,flux:1200,angle:65,dim:100,kind:'다운라이트'})
 let draft=[]
+const products=[]
+function product(category,style,size,name,w,lm,beam,example=true){
+ products.push({category,style,size,name,w,lm,beam,example})
+}
+const down='다운라이트'
+for(const [size,name,w,lm] of [
+ [1.5,'FL-35',7,455],[1.5,'K1.5-35 A(슬림테)',7,490],[1.5,'K1.5-35 B(흐른형)',7,490],
+ [2,'FL-55',10,650],[2,'K1-55',7,490],[2,'K2-55 집중형 A(슬림테)',8,520],
+ [2,'K2-55 집중형 B(흐른형)',8,520],[2,'K6-55',8,560]
+])product(down,'집중형',size+'인치',name,w,lm,30,false)
+for(const size of [1.5,2,2.5,3]){
+ const w=size*4
+ product(down,'확산형',size+'인치','확산 '+size+'″',w,w*85,100)
+ product(down,'트림리스',size+'인치','트림리스 '+size+'″',w,w*80,55)
+ if(size>2)product(down,'집중형',size+'인치','핀 스폿 '+size+'″',w,w*75,30)
+}
+for(const [cat,a,b] of [
+ ['라인 조명',['슬림 600 mm',12,1080,100],['와이드 1200 mm',24,2160,115]],
+ ['레일 조명',['핀 스폿',10,800,20],['와이드 스폿',20,1700,45]],
+ ['멀티매입등',['2구',16,1280,35],['3구',24,1920,45]],
+ ['직부등',['원형 소형',15,1300,105],['원형 대형',30,2700,120]],
+ ['면조명',['정사각 300',20,1800,110],['정사각 600',40,3800,120]],
+ ['펜던트',['콘',8,640,55],['글로브',12,960,120]],
+ ['벽등',['하향',6,420,45],['확산',10,750,110]],
+ ['스탠드',['독서용',5,400,50],['플로어',12,900,105]]
+])for(const [type,w,lm,beam] of [a,b])product(cat,'','',cat+' · '+type,w,lm,beam)
+const byName=new Map(products.map(p=>[p.name,p]))
+const defaults=['다운라이트','스포트라이트','광각등']
+const angles=[65,30,110],powers=[1200,800,3000]
+for(const id of ['kind','autoKind']){
+ const el=$(id)
+ el.replaceChildren(...defaults.map(k=>new Option(k,k)))
+ for(const category of new Set(products.map(p=>p.category))){
+  const group=document.createElement('optgroup')
+  group.label=category
+  for(const p of products.filter(p=>p.category===category))
+   group.append(new Option(p.name+(p.example?' (예시)':''),p.name))
+  el.append(group)
+ }
+}
+function spec(id){
+ const auto=id==='autoKind',p=byName.get($(id).value)
+ const lm=$(auto?'autoFlux':'flux').valueAsNumber,deg=$(auto?'autoAngle':'angle').valueAsNumber
+ $(auto?'autoSpec':'oneSpec').textContent=p?[p.category,p.style,p.size,p.w+' W',p.lm+' lm',p.example?'예시':'빔각 추정',lm!==p.lm||deg!==p.beam?'설정 변경됨':''].filter(Boolean).join(' · '):''
+}
+function preset(kind){
+ const p=byName.get(kind),i=defaults.indexOf(kind)
+ return {flux:p?.lm??powers[i],angle:p?.beam??angles[i]}
+}
+$('autoKind').onchange=()=>{
+ const v=preset($('autoKind').value)
+ $('autoFlux').value=v.flux;$('autoAngle').value=v.angle;spec('autoKind')
+}
+for(const id of ['autoFlux','autoAngle'])$(id).oninput=()=>spec('autoKind')
+let pickId,category,style,size
+function choices(box,values,value,change){
+ box.replaceChildren()
+ for(const v of new Set(values)){
+  const b=document.createElement('button')
+  b.textContent=v;b.setAttribute('aria-pressed',v===value)
+  b.onclick=()=>{change(v);renderList()};box.append(b)
+ }
+}
+function renderList(){
+ choices($('cats'),products.map(p=>p.category),category,v=>{category=v;style='집중형';size='전체'})
+ $('filters').replaceChildren()
+ if(category===down){
+  const a=document.createElement('div'),b=document.createElement('div')
+  $('filters').append(a,b)
+  choices(a,['집중형','확산형','트림리스'],style,v=>style=v)
+  choices(b,['전체','1.5인치','2인치','2.5인치','3인치'],size,v=>size=v)
+ }
+ const list=$('models');list.replaceChildren()
+ for(const p of products.filter(p=>p.category===category&&(category!==down||p.style===style&&(size==='전체'||size===p.size)))){
+  const b=document.createElement('button')
+  b.setAttribute('aria-pressed',$(pickId).value===p.name)
+  const half=Math.min(19,4+p.beam/8)
+  b.innerHTML='<svg width="44" height="40" viewBox="0 0 44 40" aria-hidden="true"><path fill="#ffdc99" d="M18 11H26L'+(22+half)+' 36H'+(22-half)+'Z"/><rect x="10" y="4" width="24" height="9" rx="4" fill="#354652"/><rect x="14" y="11" width="16" height="3" rx="1" fill="#f6aa41"/></svg><span><b>'+p.name+(p.example?' · 예시':'')+'</b><small>'+[p.w+' W',p.lm+' lm',p.beam+'°',p.size].filter(Boolean).join('　')+'</small></span>'
+  b.onclick=()=>{$(pickId).value=p.name;$(pickId).onchange();$('picker').close()}
+  list.append(b)
+ }
+ list.scrollTop=0
+}
+for(const [button,id] of [['pickAuto','autoKind'],['pickOne','kind']])$(button).onclick=()=>{
+ pickId=id
+ const p=byName.get($(id).value)
+ category=p?.category??down;style=p?.style||'집중형';size='전체'
+ $('pickTitle').textContent=id==='kind'?'선택 조명 변경':'자동 배치 조명 선택'
+ renderList();$('picker').showModal()
+}
+$('closePick').onclick=()=>$('picker').close()
 function rectangle(name,x,y,w,h){
  return {name,points:[[x,y],[x+w,y],[x+w,y+h],[x,y+h]]}
 }
@@ -206,9 +318,10 @@ function arrange(all,change=null){
  const index=change?.index??state.active
  const prior=change&&state.lights.find(l=>l.auto&&locate(l.x,l.y)===index)
  if(!state.rooms.length||(!all&&index<0))return alert('먼저 실을 지정하세요.')
- const angle=prior?.angle??Number($('autoKind').value)
- const kind=prior?.kind??$('kind').options[$('autoKind').selectedIndex].text
+ const angle=prior?.angle??$('autoAngle').valueAsNumber
+ const kind=prior?.kind??$('autoKind').value
  const flux=prior?.flux??$('autoFlux').valueAsNumber,fallback=$('fallback').valueAsNumber
+ if(!(angle>=5&&angle<=170))return alert("빔 각도는 5~170°로 입력하세요.")
  if(!(flux>=100&&flux<=100000&&fallback>=1&&fallback<=5000))return alert('광속과 목표 조도를 확인하세요.')
  const group=prior?.group??Object.keys(state.groups).find(k=>state.groups[k])
  if(!state.groups[group]){
@@ -279,11 +392,11 @@ function arrange(all,change=null){
 $('allLights').onclick=()=>arrange(true)
 $('oneLight').onclick=()=>arrange(false)
 $('schedule').onclick=()=>{
- const rows=['번호,실,종류,X(mm),Y(mm),천장고(mm),광속(lm),빔각,밝기(%),회로,점등']
+ const rows=['번호,실,종류,X(mm),Y(mm),천장고(mm),광속(lm),빔각,밝기(%),회로,점등,정격전력(W),분류,사양구분']
  state.lights.forEach((l,i)=>{
   const name=state.rooms[locate(l.x,l.y)]?.name||'영역 밖'
   const safe=name.replace(/^[\s=+@-]+/,'').replaceAll('"','""')
-  rows.push([i+1,'"'+safe+'"',['다운라이트','스포트라이트','광각등'].includes(l.kind)?l.kind:'기타',Math.round(l.x*1000),Math.round(l.y*1000),Math.round(state.height*1000),Number(l.flux),Number(l.angle),Number(l.dim),l.group,state.groups[l.group]?'ON':'OFF'].join(','))
+  rows.push([i+1,'"'+safe+'"',(defaults.includes(l.kind)||byName.has(l.kind))?l.kind:'기타',Math.round(l.x*1000),Math.round(l.y*1000),Math.round(state.height*1000),Number(l.flux),Number(l.angle),Number(l.dim),l.group,state.groups[l.group]?'ON':'OFF',byName.get(l.kind)?.w??'',byName.get(l.kind)?.category??'',byName.has(l.kind)?(byName.get(l.kind).example?'예시':'첨부 목록'):''].join(','))
  })
  const url=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv'}))
  download(url,'빛결_조명배치.csv');setTimeout(()=>URL.revokeObjectURL(url),5000)
@@ -435,6 +548,7 @@ function sync(){
  $('settings').disabled=!l
  $('selected').textContent=l?'조명 '+(selected+1):'조명을 배치하세요'
  for(const key of ['flux','angle','kind','group','dim'])$(key).value=(l||lamp(0,0))[key]
+ spec('kind')
  $('percent').textContent=(l?.dim??100)+'%'
  for(const key of ['height','plane'])$(key).value=state[key]
  for(const b of $('groups').children)b.classList.toggle('active',state.groups[b.textContent])
@@ -585,7 +699,7 @@ for(const key of ['height','plane','flux','dim','angle','group','kind']){
   const target=['height','plane'].includes(key)?state:state.lights[selected]
   if(target!==state)target.auto=false
   target[key]=v
-  if(key==='kind')target.angle=[65,30,110][el.selectedIndex]
+  if(key==='kind')Object.assign(target,preset(v))
   sync()
  }
 }

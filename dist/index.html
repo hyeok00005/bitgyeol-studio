@@ -1682,15 +1682,157 @@ async function readPlan(file){
   return {rooms,width,ratio,corners,src:sheet.toDataURL('image/png')}
  }finally{await doc.destroy()}
 }
+// Remove isolated drafting axes on a separate analysis mask. Never alter the displayed drawing.
+function axisMask(raw,w,h,ppm){
+ const ink=new Uint8Array(w*h),omit=new Uint8Array(w*h)
+ for(let i=0;i<ink.length;i++){
+  const k=i*4
+  ink[i]=raw[k+3]>160&&raw[k]+raw[k+1]+raw[k+2]<675
+ }
+ const thin=Math.max(2,Math.min(6,Math.round(.043*ppm)))
+ // Scan along a stroke. Short gaps between a dash and a dot must not
+ // turn into a continuous wall when the room mask is dilated below.
+ function scan(start,step,length,px,py,diagonal){
+  const stride=py*w+px
+  const thickness=diagonal?Math.ceil(thin/1.41):thin
+  const maxGap=Math.max(9,Math.min(32,Math.round(ppm*.18)))
+  const minSpan=Math.max(20,Math.min(120,ppm*.72))/(diagonal?1.414:1)
+  const reach=Math.max(6,Math.min(52,Math.round(.34*ppm)))
+  function at(i,d){
+   const x=i%w+d*px,y=(i/w|0)+d*py
+   return x>=0&&x<w&&y>=0&&y<h&&ink[i+d*stride]
+  }
+  for(let a=0;a<length;){
+   if(!ink[start+a*step]){a++;continue}
+   let last=a,filled=1,breaks=0,longest=1,run=1
+   for(let t=a+1;t<length&&t-last<=maxGap+1;t++){
+    if(!ink[start+t*step])continue
+    if(t-last>1){breaks++;run=0}
+    longest=Math.max(longest,++run);last=t;filled++
+   }
+   const first=a,span=last-first+1
+   a=last+1
+   if(span<minSpan||filled<span*.29||longest<Math.min(8,minSpan*.32))continue
+   const patterned=breaks>=2&&filled/span<.96
+   // At building scale a plotted dash can be as wide as a wall in pixels.
+   const limit=patterned&&breaks>=4&&longest>=10?Math.max(thickness,Math.min(8,Math.floor(longest/5))):thickness
+   let sampled=0,narrow=0,paired=0
+   const jump=Math.max(1,Math.floor(span/64))
+   for(let t=first;t<=last;t+=jump){
+    const i=start+t*step
+    if(!ink[i])continue
+    sampled++
+    let lo=0,hi=0
+    while(lo<limit&&at(i,-lo-1))lo++
+    while(hi<limit&&at(i,hi+1))hi++
+    if(lo+hi+1>limit)continue
+    narrow++
+    // A matching parallel edge is evidence of a wall or a hatched boundary.
+    for(let d=2;d<=reach;d++){
+     if(at(i,-lo-d)||at(i,hi+d)){paired++;break}
+    }
+   }
+   if(!sampled||narrow<sampled*.54||(!patterned&&paired>narrow*.52))continue
+   if(!patterned&&!diagonal){
+    // Retain thin closed outer contours even when drawn with a single pen.
+    const endCap=t=>{
+     let mask=0
+     for(let j=Math.max(first,t-limit);j<=Math.min(last,t+limit);j++){
+      const i=start+j*step
+      for(const sign of [-1,1]){
+       let k=1
+       while(k<=limit+5&&at(i,k*sign))k++
+       if(k>limit+5)mask|=sign>0?1:2
+      }
+     }
+     return mask
+    }
+    const left=endCap(first),right=endCap(last)
+    if(left===right&&(left===1||left===2))continue
+   }
+   for(let t=first;t<=last;t++){
+    const i=start+t*step
+    if(!ink[i])continue
+    // Leave crossings with actual thick walls and columns intact.
+    let count=1
+    for(let d=1;count<=limit&&at(i,-d);d++)count++
+    for(let d=1;count<=limit&&at(i,d);d++)count++
+    if(count<=limit)omit[i]=1
+   }
+  }
+ }
+ for(let y=0;y<h;y++)scan(y*w,1,w,0,1,false)
+ for(let x=0;x<w;x++)scan(x,w,h,1,0,false)
+ for(const dx of [-1,1]){
+  for(let x=0;x<w;x++)scan(x,w+dx,Math.min(h,dx>0?w-x:x+1),1,-dx,true)
+  for(let y=1;y<h;y++)scan(y*w+(dx>0?0:w-1),w+dx,Math.min(h-y,w),1,-dx,true)
+ }
+ // Catch rotated grid lines as well. Fit a narrow straight run from sparse
+ // transverse sections; only mask runs with sustained slope and clear sides.
+ function sloped(cols,rows,du,dv){
+  const length=Math.max(26,Math.min(100,Math.round(ppm*.75)))
+  const step=Math.max(8,Math.floor(length/3))
+  function band(u,v){
+   if(v<0||v>=rows||!ink[u*du+v*dv])return null
+   let a=v,b=v
+   while(a>0&&v-a<thin&&ink[u*du+(a-1)*dv])a--
+   while(b<rows-1&&b-a<thin&&ink[u*du+(b+1)*dv])b++
+   if(b-a>=thin)return null
+   return {a,b,mid:(a+b)/2}
+  }
+  for(let u=0;u+length<cols;u+=step){
+   for(let v=0;v<rows;v++){
+    if(!ink[u*du+v*dv]||omit[u*du+v*dv]||v&&ink[u*du+(v-1)*dv])continue
+    const start=band(u,v)
+    if(!start)continue
+    for(const sign of [-1,1]){
+     let guess=start.mid,slope=0,clear=0
+     const path=[]
+     for(let t=0;t<=length;t++){
+      const center=Math.round(guess)
+      let line=band(u+t,center)
+      if(!line)line=band(u+t,center+sign)
+      if(!line||Math.abs(line.mid-guess)>1.55)break
+      if(t>=4)slope=(line.mid-start.mid)/t
+      if(t>=10&&slope*sign<.035)break
+      const k=(u+t)*du
+      let isolated=true
+      for(let d=2;d<Math.min(24,Math.max(7,ppm*.23));d++){
+       if(line.a>=d&&ink[k+(line.a-d)*dv]||line.b+d<rows&&ink[k+(line.b+d)*dv]){isolated=false;break}
+      }
+      if(isolated)clear++
+      path.push(line)
+      guess=line.mid+slope
+     }
+     if(path.length<=length||clear<length*.7||Math.abs(slope)<.04)continue
+     for(let t=0;t<path.length;t++){
+      const line=path[t]
+      for(let m=line.a;m<=line.b;m++)omit[(u+t)*du+m*dv]=1
+     }
+     break
+    }
+   }
+  }
+ }
+ sloped(w,h,1,w);sloped(h,w,w,1)
+
+ return omit
+}
+
+
 function segment(pen,w,h,labels,width,raster=false){
  const step=4,W=Math.floor(w/step),H=Math.floor(h/step),N=W*H
  const raw=pen.getImageData(0,0,w,h).data
+ const omit=axisMask(raw,w,h,w/width)
  const walls=new Uint8Array(N),owner=new Int32Array(N),queue=new Int32Array(N)
  for(let i=0;i<N;i++){
   const x=i%W*step,y=Math.floor(i/W)*step
   let ink=0
   for(let dy=0;dy<step;dy++)for(let dx=0;dx<step;dx++)
-   ink+=255-raw[((y+dy)*w+x+dx)*4]
+  {
+   const k=(y+dy)*w+x+dx
+   if(!omit[k])ink+=255-raw[k*4]
+  }
   if(ink>880)walls[i]=1
  }
  const blocked=new Uint8Array(N)
@@ -1873,8 +2015,9 @@ function detect(){
  room.points.forEach(([x,y])=>p.lineTo((x-x0)*unit,(y-y0)*unit));p.closePath();p.fill()
  p.globalCompositeOperation='destination-out';p.lineWidth=Math.max(3,.09*unit);p.stroke()
  const pixels=p.getImageData(0,0,W,Y).data
+ const omit=axisMask(pixels,W,Y,unit)
  const bits=new Uint8Array(W*Y),seen=new Uint8Array(W*Y),queue=new Int32Array(W*Y)
- for(let i=0;i<bits.length;i++)bits[i]=pixels[4*i+3]>180&&pixels[4*i]+pixels[4*i+1]+pixels[4*i+2]<633
+ for(let i=0;i<bits.length;i++)bits[i]=!omit[i]&&pixels[4*i+3]>180&&pixels[4*i]+pixels[4*i+1]+pixels[4*i+2]<633
  const result=[]
  for(let start=0;start<bits.length;start++){
   if(!bits[start]||seen[start])continue
@@ -1939,7 +2082,14 @@ function detect(){
   }
   result.push(b)
  }
- return result.sort((a,b)=>b.w*b.h-a.w*a.h).slice(0,60)
+ // A hatch split by a removed axis may leave islands inside its outline.
+ const distinct=[]
+ for(const box of result.sort((a,b)=>b.w*b.h-a.w*a.h)){
+  if(distinct.some(o=>box.x>=o.x&&box.y>=o.y&&box.x+box.w<=o.x+o.w&&box.y+box.h<=o.y+o.h))continue
+  distinct.push(box)
+  if(distinct.length===60)break
+ }
+ return distinct
 }
 function makeEdges(){
  edges=[]

@@ -555,32 +555,38 @@ body.comparing #study{position:absolute;inset:0;width:100%;height:100dvh;max-hei
 #legend17{display:flex;justify-content:space-between;margin-bottom:14px}
 @media(min-width:901px){.studyBody{grid-template-columns:260px minmax(0,1fr)}}
 @media(max-width:900px){.studyBody>section:last-child{order:-1}}
-/* 2D/3D Dollhouse, Window Bar & North Compass */
-.stage-switch{position:absolute;top:14px;left:14px;z-index:5;display:inline-flex;gap:4px;padding:4px;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border:1px solid #d7dce3;border-radius:12px;box-shadow:0 6px 20px rgba(15,23,42,.08)}
-.stage-switch button{border:0;background:transparent;padding:7px 14px;border-radius:8px;font:600 13px Pretendard,sans-serif;color:#475569;cursor:pointer;transition:.15s}
-.stage-switch button.active{background:#1e293b;color:#fff;box-shadow:0 2px 8px rgba(15,23,42,.18)}
-#compassWrap{position:absolute;top:14px;right:14px;z-index:5;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border:1px solid #d7dce3;border-radius:14px;box-shadow:0 6px 20px rgba(15,23,42,.08);user-select:none}
-#compassCanvas{width:76px;height:76px;cursor:grab;display:block}
+/* 2D/3D Dollhouse, Window Bar & North Compass — Studio Polish */
+.stage-switch{position:absolute;top:16px;left:16px;z-index:5;display:inline-flex;gap:3px;padding:4px;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);border:1px solid rgba(203,213,225,.8);border-radius:14px;box-shadow:0 8px 24px rgba(15,23,42,.07)}
+.stage-switch button{border:0;background:transparent;padding:7px 15px;border-radius:10px;font:600 13px Pretendard,sans-serif;color:#64748b;cursor:pointer;transition:all .18s ease}
+.stage-switch button:hover{color:#1e293b}
+.stage-switch button.active{background:#0f172a;color:#fff;box-shadow:0 3px 10px rgba(15,23,42,.22)}
+#compassWrap{position:absolute;top:16px;right:16px;z-index:5;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 10px 8px;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);border:1px solid rgba(203,213,225,.8);border-radius:18px;box-shadow:0 8px 24px rgba(15,23,42,.08);user-select:none}
+#compassCanvas{width:82px;height:82px;cursor:grab;display:block}
 #compassCanvas:active{cursor:grabbing}
-#compassLabel{font:600 11px Pretendard,sans-serif;color:#334155;font-variant-numeric:tabular-nums}
-#winBar{position:absolute;bottom:86px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:calc(100% - 28px);padding:8px 12px;background:rgba(255,255,255,.95);backdrop-filter:blur(10px);border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 8px 24px rgba(15,23,42,.12);font:12px Pretendard,sans-serif;color:#1e293b}
+#compassLabel{font:700 11px Pretendard,sans-serif;color:#334155;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+#winBar{position:absolute;bottom:86px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:calc(100% - 28px);padding:8px 14px;background:rgba(255,255,255,.94);backdrop-filter:blur(14px);border:1px solid rgba(203,213,225,.9);border-radius:16px;box-shadow:0 10px 28px rgba(15,23,42,.11);font:12px Pretendard,sans-serif;color:#1e293b}
 #winBar[hidden]{display:none}
 #winBar .win-types{display:inline-flex;gap:4px}
-#winBar button{border:1px solid #cbd5e1;background:#fff;padding:5px 10px;border-radius:8px;font:600 12px Pretendard,sans-serif;color:#334155;cursor:pointer}
-#winBar button.active{background:#0284c7;border-color:#0284c7;color:#fff}
-#winBar button.danger{border-color:#fca5a5;color:#b91c1c}
-#winBar .win-meta{display:inline-flex;align-items:center;gap:6px;padding-left:8px;border-left:1px solid #e2e8f0}
-#winBar input{width:54px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font:inherit}
-#dollWrap{position:absolute;inset:0;z-index:4;background:linear-gradient(180deg,#f1f4f8 0%,#e5eaf1 100%)}
+#winBar button{border:1px solid #e2e8f0;background:#f8fafc;padding:6px 11px;border-radius:9px;font:600 12px Pretendard,sans-serif;color:#475569;cursor:pointer;transition:.15s}
+#winBar button:hover{background:#f1f5f9;color:#0f172a}
+#winBar button.active{background:#0284c7;border-color:#0284c7;color:#fff;box-shadow:0 2px 8px rgba(2,132,199,.28)}
+#winBar button.danger{border-color:#fecaca;background:#fef2f2;color:#b91c1c}
+#winBar .win-meta{display:inline-flex;align-items:center;gap:6px;padding-left:10px;border-left:1px solid #e2e8f0}
+#winBar input{width:54px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:7px;font:inherit}
+#dollWrap{position:absolute;inset:0;z-index:4;background:linear-gradient(180deg,#edf2f7 0%,#dde5ef 100%)}
 #dollWrap[hidden]{display:none}
 #dollCanvas{width:100%;height:100%;display:block;cursor:grab}
 #dollCanvas:active{cursor:grabbing}
-#dollControls{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 28px);padding:9px 14px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);border:1px solid #d5dce4;border-radius:16px;box-shadow:0 10px 28px rgba(15,23,42,.12);font:12px Pretendard,sans-serif;color:#1e293b}
+#dollControls{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 28px);padding:10px 16px;background:rgba(255,255,255,.9);backdrop-filter:blur(16px);border:1px solid rgba(203,213,225,.85);border-radius:18px;box-shadow:0 12px 32px rgba(15,23,42,.13);font:12px Pretendard,sans-serif;color:#1e293b}
 #dollControls label{display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:600;white-space:nowrap}
-#dollControls input[type=range]{width:110px;accent-color:#f59e0b}
-#dollControls select,#dollControls button{border:1px solid #cbd5e1;background:#fff;padding:5px 10px;border-radius:8px;font:600 12px Pretendard,sans-serif;color:#334155;cursor:pointer}
-#dollControls button.active{background:#1e293b;border-color:#1e293b;color:#fff}
-#dollBadge{font-weight:600;color:#475569;font-variant-numeric:tabular-nums}
+#dollControls input[type=range]{width:104px;accent-color:#f59e0b}
+#dollControls select,#dollControls button{border:1px solid #e2e8f0;background:#f8fafc;padding:6px 10px;border-radius:9px;font:600 12px Pretendard,sans-serif;color:#475569;cursor:pointer;transition:.15s}
+#dollControls button:hover{background:#f1f5f9;color:#0f172a}
+#dollControls button.active{background:#0f172a;border-color:#0f172a;color:#fff;box-shadow:0 2px 8px rgba(15,23,42,.2)}
+.time-pills{display:inline-flex;gap:3px;padding:3px;background:#f1f5f9;border-radius:10px}
+.time-pills button{border:0!important;background:transparent!important;padding:4px 8px!important;border-radius:7px!important;font-size:11px!important;color:#64748b!important;box-shadow:none!important}
+.time-pills button.active{background:#fff!important;color:#0f172a!important;box-shadow:0 1px 4px rgba(15,23,42,.1)!important}
+#dollBadge{font-weight:600;font-size:11px;color:#64748b;padding:4px 8px;background:#f1f5f9;border-radius:8px;font-variant-numeric:tabular-nums}
 </style>
 <body class="start">
 <section id="landing">
@@ -760,7 +766,13 @@ body.comparing #study{position:absolute;inset:0;width:100%;height:100dvh;max-hei
    <div id="dollWrap" hidden>
     <canvas id="dollCanvas" aria-label="3D 돌하우스 벽체·창문·햇빛·조명 시뮬레이션"></canvas>
     <div id="dollControls">
-     <label>☀ 시각 <input type="range" id="sunHour" min="6" max="21" step="0.5" value="14"><span id="sunHourText" style="min-width:40px">14:00</span></label>
+     <div class="time-pills" id="timePills">
+      <button type="button" data-hour="9">오전 9시</button>
+      <button type="button" data-hour="12">정오</button>
+      <button type="button" data-hour="16" class="active">오후 4시</button>
+      <button type="button" data-hour="20">야간</button>
+     </div>
+     <label>☀ <input type="range" id="sunHour" min="6" max="21" step="0.5" value="14"><span id="sunHourText" style="min-width:38px">14:00</span></label>
      <select id="sunSeason" aria-label="계절">
       <option value="equinox">춘·추분</option>
       <option value="summer">하지 (여름)</option>
@@ -769,7 +781,7 @@ body.comparing #study{position:absolute;inset:0;width:100%;height:100dvh;max-hei
      <button type="button" id="toggleSun" class="active">햇빛 켜짐</button>
      <button type="button" id="toggleLamp3d" class="active">조명 켜짐</button>
      <button type="button" id="toggleCutaway" class="active">앞벽 낮추기</button>
-     <button type="button" id="resetDoll">시점 초기화</button>
+     <button type="button" id="resetDoll">↺ 초기화</button>
      <span id="dollBadge">드래그 회전 · 휠 확대</span>
     </div>
    </div>
@@ -3080,10 +3092,15 @@ function detect(){
 function makeEdges(){
  edges=[]
  for(const shape of [room.points,...objects.map(corners)]){
+  const isRoom=shape===room.points
   for(let i=0;i<shape.length;i++){
    const [x,y]=shape[i],[a,b]=shape[(i+1)%shape.length],dx=a-x,dy=b-y
    const len=Math.hypot(dx,dy)
-   if(len>1e-6)edges.push({x,y,dx,dy,len,block:shape!==room.points})
+   if(len>1e-6){
+    const wins=isRoom?(state.windows||[]).filter(w=>w.roomIndex===index&&w.edgeIndex===i)
+     .map(w=>{const seg=windowSegment(w);return seg?{...w,t0:seg.t0,t1:seg.t1,sill:seg.sill,top:seg.top,len:seg.len,nx:seg.nx,ny:seg.ny}:null}).filter(Boolean):[]
+    edges.push({x,y,dx,dy,len,block:!isRoom,windows:wins})
+   }
   }
  }
 }
@@ -3199,6 +3216,30 @@ function render(fast=false){
  const f=Math.max(W*.50,Y*.57),cy=Y*shift,cz=Math.min(1.48,H*.54)
  const dx=Math.cos(heading),dy=Math.sin(heading),depths=new Float32Array(W)
  const light=lighting.bounce,shade=lighting.floor
+ const sv3=sunVector(state.north||0,state.sunHour??14,state.sunSeason||'equinox')
+ const roomWins=(state.windows||[]).filter(w=>w.roomIndex===index).map(w=>({w,seg:windowSegment(w)})).filter(x=>x.seg)
+ const sunFloorBoost=(x,y)=>{
+  if(!(sv3.up>.04)||!roomWins.length)return 0
+  let boost=0
+  for(const {seg} of roomWins){
+   const inc=seg.nx*sv3.sx+seg.ny*sv3.sy
+   if(inc<=.02)continue
+   // Trace from floor point (x,y,0) toward sun (sv3.sx, sv3.sy, sv3.up) to see if it passes through this window
+   const ex=seg.x2-seg.x1,ey=seg.y2-seg.y1
+   const det=sv3.sx*ey-sv3.sy*ex
+   if(Math.abs(det)<1e-8)continue
+   const ax=seg.x1-x,ay=seg.y1-y
+   const dist=(ax*ey-ay*ex)/det
+   const sWin=(ax*sv3.sy-ay*sv3.sx)/det
+   if(dist>0&&sWin>=0&&sWin<=1){
+    const zHit=dist*sv3.up
+    if(zHit>=seg.sill&&zHit<=seg.top){
+     boost=Math.max(boost,110*inc*(seg.transmit/70)*Math.sqrt(sv3.up))
+    }
+   }
+  }
+  return boost
+ }
  const transfer=new Uint8ClampedArray(32768)
  for(let k=0;k<transfer.length;k++)transfer[k]=255*Math.pow(k/(k+544),.53)
  for(let i=0;i<W;i++){
@@ -3216,13 +3257,31 @@ function render(fast=false){
     const strip=Math.floor(y*5.4),grain=Math.sin(31*strip+Math.sin(x*2+y*112)*1.4+y*340)
     const seam=(Math.abs(y*5.4-Math.round(y*5.4))<.009||Math.abs(x*.61+strip*.37-Math.round(x*.61+strip*.37))<.002)
     const oak=(.96+.06*Math.sin(strip*21)+.016*grain)*(seam ? .78 : 1)
-    E=(shade((x-x0)/w,(y-y0)/h)+light*.74)*oak*(1-.34*Math.exp(-10*(t-d)))
-    r=.66;g=.49;bl=.34
+    const sunPatch=sunFloorBoost(x,y)
+    E=(shade((x-x0)/w,(y-y0)/h)+light*.74+sunPatch)*oak*(1-.34*Math.exp(-10*(t-d)))
+    r=sunPatch>1?.82:.66;g=sunPatch>1?.67:.49;bl=sunPatch>1?.48:.34
    }else if(j+.5<ceiling){
     const d=(H-cz)*f/(cy-j-.5)
     E=light*(.86-.37*Math.exp(-5*(t-d)))
    }else{
     const z=clamp(cz+(cy-j-.5)*t/f,0,H)
+    const hitWin=e.windows?.find(w=>s>=w.t0&&s<=w.t1&&z>=w.sill&&z<=w.top)
+    if(hitWin){
+     const localX=(s-hitWin.t0)*e.len,winW=(hitWin.t1-hitWin.t0)*e.len
+     const frame=.045
+     const isBorder=localX<frame||localX>winW-frame||z-hitWin.sill<frame||hitWin.top-z<frame
+     const panes=hitWin.kind==='curtain'&&winW>1.4?Math.max(2,Math.round(winW/1.2)):1
+     const isMullion=panes>1&&Math.abs((localX/(winW/panes))-Math.round(localX/(winW/panes)))*(winW/panes)<.028
+     if(isBorder||isMullion){
+      pixels[k]=52;pixels[k+1]=58;pixels[k+2]=68;pixels[k+3]=255;continue
+     }
+     const skyT=clamp((z-hitWin.sill)/Math.max(.1,hitWin.top-hitWin.sill),0,1)
+     const day=sv3.up>.04?clamp(sv3.up*2,0,1):0
+     const sr=day>.2?155+Math.round(92*(1-skyT)):day>0?215+Math.round(35*(1-skyT)):24+Math.round(16*(1-skyT))
+     const sg=day>.2?204+Math.round(46*(1-skyT)):day>0?152+Math.round(55*(1-skyT)):34+Math.round(20*(1-skyT))
+     const sb=day>.2?245+Math.round(10*(1-skyT)):day>0?135+Math.round(35*(1-skyT)):62+Math.round(28*(1-skyT))
+     pixels[k]=Math.min(255,sr);pixels[k+1]=Math.min(255,sg);pixels[k+2]=Math.min(255,sb);pixels[k+3]=255;continue
+    }
     const corner=Math.min(s,1-s)*e.len
     E=(e.light(s,z/H)+light*(.96+.22*(1-z/H)))*side
     E*=1-.24*Math.exp(-9*corner)-.22*Math.exp(-13*(H-z))-.21*Math.exp(-15*z)
@@ -3561,9 +3620,11 @@ function drawCompass(){
  g.beginPath();g.moveTo(0,R-16);g.lineTo(6,0);g.lineTo(-6,0);g.closePath()
  g.fillStyle='#94a3b8';g.fill()
  g.beginPath();g.arc(0,0,3.5,0,Math.PI*2);g.fillStyle='#fff';g.fill()
- // N label
- g.font='700 16px Pretendard,sans-serif';g.textAlign='center';g.textBaseline='middle'
- g.fillStyle='#c2410c';g.fillText('N',0,-R+6)
+ // N/E/S/W labels
+ g.font='700 15px Pretendard,sans-serif';g.textAlign='center';g.textBaseline='middle'
+ g.fillStyle='#c2410c';g.fillText('N',0,-R+8)
+ g.font='600 11px Pretendard,sans-serif';g.fillStyle='#64748b'
+ g.fillText('E',R-11,1);g.fillText('S',0,R-10);g.fillText('W',-R+11,1)
  g.restore()
  const deg=Math.round(((state.north||0)%360+360)%360)
  $('compassLabel').textContent='진북 N '+deg+'°'
@@ -3657,18 +3718,41 @@ function renderDollhouse(){
  }
  g.restore()
 
- // 1. Draw each room floor + sunlight patches + artificial light pools
+ // 3D Sun-direction golden arrow on the ground plinth outside the building
+ if(showSun&&sv.up>.03){
+  const rArrow=span*.64
+  const ax1=cx+sv.sx*rArrow,ay1=cy+sv.sy*rArrow
+  const ax2=cx+sv.sx*(rArrow-Math.max(1.2,span*.16)),ay2=cy+sv.sy*(rArrow-Math.max(1.2,span*.16))
+  const p1=proj(ax1,ay1,.08),p2=proj(ax2,ay2,.08)
+  if(p1&&p2){
+   g.save()
+   g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1])
+   g.strokeStyle='rgba(245,158,11,.92)';g.lineWidth=3.5;g.lineCap='round';g.stroke()
+   const ang=Math.atan2(p2[1]-p1[1],p2[0]-p1[0])
+   g.beginPath()
+   g.moveTo(p2[0],p2[1])
+   g.lineTo(p2[0]-11*Math.cos(ang-.45),p2[1]-11*Math.sin(ang-.45))
+   g.lineTo(p2[0]-11*Math.cos(ang+.45),p2[1]-11*Math.sin(ang+.45))
+   g.closePath();g.fillStyle='#f59e0b';g.fill()
+   g.beginPath();g.arc(p1[0],p1[1],7,0,Math.PI*2);g.fillStyle='#fbbf24';g.fill();g.lineWidth=2;g.strokeStyle='#fff';g.stroke()
+   g.restore()
+  }
+ }
+
+ // 1. Draw each room floor (shaded by roof/ceiling) + sideways sunlight patches + refined artificial lighting
+ const sunShafts=[]
  state.rooms.forEach((r,ri)=>{
   const floor3=r.points.map(([x,y])=>[x,y,0])
   const p2=polyPath(floor3)
   if(!p2)return
   const activeRoom=state.active===ri
-  const baseFloor=dayAmt>.15?(activeRoom?'#eef7f5':'#f6f7f9'):dayAmt>0?'#d9d6d0':'#283140'
+  // Interior floor is shaded by the ceiling so sideways window sunlight pops with dramatic contrast!
+  const baseFloor=dayAmt>.15?(activeRoom?'#c8d6d8':'#c5cfdc'):dayAmt>0?'#b5b2ae':'#1b2433'
   g.save()
   g.fillStyle=baseFloor;g.fill()
   g.clip()
-  // Subtle architectural grid lines on floor
-  g.strokeStyle=dayAmt>.15?'rgba(148,163,184,.16)':'rgba(148,163,184,.08)';g.lineWidth=1
+  // Subtle architectural grid lines on shaded floor
+  g.strokeStyle=dayAmt>.15?'rgba(255,255,255,.18)':'rgba(148,163,184,.08)';g.lineWidth=1
   const step=1
   for(let gx=Math.floor(minX);gx<=Math.ceil(maxX);gx+=step){
    const a=proj(gx,minY,0),b=proj(gx,maxY,0)
@@ -3678,48 +3762,65 @@ function renderDollhouse(){
    const a=proj(minX,gy,0),b=proj(maxX,gy,0)
    if(a&&b){g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke()}
   }
-  // Geometric sunlight patches projected from windows belonging to this room
+  // Geometric SIDEWAYS sunlight patches projected through window openings onto the ceiling-shaded floor
   if(showSun&&sv.up>.04){
-   const k=1/Math.max(.14,sv.up)
+   const k=1/Math.max(.12,sv.up)
    for(const w of state.windows||[]){
     if(w.roomIndex!==ri)continue
     const seg=windowSegment(w)
     if(!seg)continue
     const inc=seg.nx*sv.sx+seg.ny*sv.sy
     if(inc<=.02)continue
-    // Project 4 window corners along -sunVec onto floor z=0
+    // Project 4 window corners sideways along -sunVec onto floor z=0
     const cast=(x,y,z)=>[x-sv.sx*z*k,y-sv.sy*z*k,0]
-    const quad=[
-     cast(seg.x1,seg.y1,seg.sill),
-     cast(seg.x2,seg.y2,seg.sill),
-     cast(seg.x2,seg.y2,seg.top),
-     cast(seg.x1,seg.y1,seg.top)
-    ]
+    const pS1=cast(seg.x1,seg.y1,seg.sill),pS2=cast(seg.x2,seg.y2,seg.sill)
+    const pT2=cast(seg.x2,seg.y2,seg.top),pT1=cast(seg.x1,seg.y1,seg.top)
+    const quad=[pS1,pS2,pT2,pT1]
     const q2=polyPath(quad)
     if(q2){
-     const alpha=Math.min(.62,(.24+.48*inc)*(seg.transmit/70)*Math.sqrt(sv.up))
-     const pWin=proj(seg.mx,seg.my,0),pFar=proj((quad[2][0]+quad[3][0])/2,(quad[2][1]+quad[3][1])/2,0)
+     const warm=sv.up<.28
+     const pWin=proj(seg.mx,seg.my,0),pFar=proj((pT2[0]+pT1[0])/2,(pT2[1]+pT1[1])/2,0)
+     const alpha=Math.min(.94,(.58+.38*inc)*(seg.transmit/70))
      if(pWin&&pFar){
       const grad=g.createLinearGradient(pWin[0],pWin[1],pFar[0],pFar[1])
-      grad.addColorStop(0,'rgba(255,244,200,'+(alpha*1.15)+')')
-      grad.addColorStop(.7,'rgba(255,232,168,'+(alpha*.8)+')')
-      grad.addColorStop(1,'rgba(255,224,148,'+(alpha*.25)+')')
+      grad.addColorStop(0,warm?'rgba(255,232,170,'+alpha+')':'rgba(255,253,235,'+alpha+')')
+      grad.addColorStop(.72,warm?'rgba(255,214,132,'+(alpha*.86)+')':'rgba(255,244,198,'+(alpha*.82)+')')
+      grad.addColorStop(1,warm?'rgba(255,198,110,'+(alpha*.38)+')':'rgba(255,236,174,'+(alpha*.35)+')')
       g.fillStyle=grad
-     }else g.fillStyle='rgba(255,238,180,'+alpha+')'
+     }else g.fillStyle='rgba(255,248,214,'+alpha+')'
      g.fill()
+     // Subtle crisp sunlit edge highlight
+     g.strokeStyle=warm?'rgba(251,191,36,.35)':'rgba(255,251,235,.55)';g.lineWidth=1.2;g.stroke()
+     // Mullion shadow stripes for curtain walls
+     if(w.kind==='curtain'&&seg.len>1.4){
+      const panes=Math.max(2,Math.round(seg.len/1.2))
+      g.strokeStyle='rgba(148,163,184,.42)';g.lineWidth=1.6
+      for(let m=1;m<panes;m++){
+       const f=m/panes
+       const mx1=pS1[0]+(pS2[0]-pS1[0])*f,my1=pS1[1]+(pS2[1]-pS1[1])*f
+       const mx2=pT1[0]+(pT2[0]-pT1[0])*f,my2=pT1[1]+(pT2[1]-pT1[1])*f
+       const a2=proj(mx1,my1,0),b2=proj(mx2,my2,0)
+       if(a2&&b2){g.beginPath();g.moveTo(a2[0],a2[1]);g.lineTo(b2[0],b2[1]);g.stroke()}
+      }
+     }
+     // Save angled volumetric light shaft from window top to floor far edge
+     sunShafts.push({
+      pts:[[seg.x1,seg.y1,seg.top],[seg.x2,seg.y2,seg.top],pT2,pT1],
+      alpha:Math.min(.16,.05+.12*inc),warm
+     })
     }
    }
   }
-  // Artificial lighting warm pools on floor
+  // Artificial lighting warm pools on ceiling-shaded floor (balanced so midday sunbeams stay crystal clear!)
   if(showLamp3d){
-   const boost=1.35-dayAmt*.65
+   const boost=1.25-dayAmt*.82
    for(const l of state.lights){
     if(locate(l.x,l.y)!==ri||!state.groups[l.group]||l.dim<=0)continue
     const p=proj(l.x,l.y,0)
     if(!p)continue
-    const power=(l.flux*l.dim/100)/2200*boost
-    const rWorld=Math.max(.8,Math.min(2.8,(wallH-.2)*Math.tan(Math.min(130,l.angle)*Math.PI/360)*.85))
-    const radPx=Math.max(14,focal*rWorld/p[2])
+    const power=(l.flux*l.dim/100)/2400*boost
+    const rWorld=Math.max(.7,Math.min(2.4,(wallH-.2)*Math.tan(Math.min(125,l.angle)*Math.PI/360)*.75))
+    const radPx=Math.max(12,focal*rWorld/p[2])
     const isLin=byName.get(l.kind)?.category==='라인 조명'
     g.save()
     if(isLin){
@@ -3729,24 +3830,24 @@ function renderDollhouse(){
      const p2b=proj(l.x+ca*segLen*.5,l.y+sa*segLen*.5,0)
      if(p1&&p2b){
       g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2b[0],p2b[1])
-      g.strokeStyle='rgba(255,214,130,'+Math.min(.48,.22*power)+')'
-      g.lineWidth=radPx*.95;g.lineCap='round';g.stroke()
-      g.strokeStyle='rgba(255,236,184,'+Math.min(.52,.28*power)+')'
-      g.lineWidth=radPx*.42;g.stroke()
+      g.strokeStyle='rgba(255,224,158,'+Math.min(.42,.2*power)+')'
+      g.lineWidth=radPx*.85;g.lineCap='round';g.stroke()
+      g.strokeStyle='rgba(255,244,208,'+Math.min(.46,.24*power)+')'
+      g.lineWidth=radPx*.35;g.stroke()
      }
     }else{
      const gr=g.createRadialGradient(p[0],p[1],0,p[0],p[1],radPx)
-     gr.addColorStop(0,'rgba(255,232,175,'+Math.min(.62,.36*power)+')')
-     gr.addColorStop(.5,'rgba(255,210,128,'+Math.min(.32,.18*power)+')')
-     gr.addColorStop(1,'rgba(255,200,110,0)')
+     gr.addColorStop(0,'rgba(255,238,195,'+Math.min(.52,.3*power)+')')
+     gr.addColorStop(.5,'rgba(255,218,148,'+Math.min(.24,.14*power)+')')
+     gr.addColorStop(1,'rgba(255,208,125,0)')
      g.fillStyle=gr;g.beginPath();g.arc(p[0],p[1],radPx,0,Math.PI*2);g.fill()
     }
     g.restore()
    }
   }
   g.restore()
-  // Room outline on floor
-  polyPath(floor3);g.strokeStyle=activeRoom?'#f97316':'rgba(100,116,139,.35)';g.lineWidth=activeRoom?2:1;g.stroke()
+  // Soft interior wall-base ambient occlusion outline
+  polyPath(floor3);g.strokeStyle=activeRoom?'#f97316':'rgba(71,85,105,.38)';g.lineWidth=activeRoom?2:1.2;g.stroke()
  })
 
  // 2. Collect all 3D wall panels, window glass panes, mullions, and structure pillars
@@ -3839,7 +3940,18 @@ function renderDollhouse(){
   if(f.stroke){g.strokeStyle=f.stroke;g.lineWidth=1;g.stroke()}
  }
 
- // 3. Draw glowing 3D fixtures (linear strips, panels, downlights, pendants)
+ // 3. Draw subtle angled volumetric sun shafts streaming sideways from windows
+ if(showSun&&sunShafts.length){
+  g.save()
+  for(const sh of sunShafts){
+   if(!polyPath(sh.pts))continue
+   g.fillStyle=sh.warm?'rgba(255,220,140,'+sh.alpha+')':'rgba(255,248,210,'+sh.alpha+')'
+   g.fill()
+  }
+  g.restore()
+ }
+
+ // 4. Draw sleek 3D fixtures (linear strips, panels, downlights, pendants)
  if(showLamp3d){
   for(const l of state.lights){
    const on=state.groups[l.group]&&l.dim>0
@@ -3853,10 +3965,10 @@ function renderDollhouse(){
     if(!p1||!p2)continue
     g.save()
     g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1])
-    g.strokeStyle=on?'rgba(255,232,163,.95)':'#64748b';g.lineWidth=on?6:3;g.lineCap='round'
-    if(on){g.shadowColor='#fbbf24';g.shadowBlur=14}
+    g.strokeStyle=on?'rgba(255,242,196,.95)':'#64748b';g.lineWidth=on?4.5:2.5;g.lineCap='round'
+    if(on){g.shadowColor='#fbbf24';g.shadowBlur=10}
     g.stroke()
-    if(on){g.strokeStyle='#ffffff';g.lineWidth=2.5;g.stroke()}
+    if(on){g.strokeStyle='#ffffff';g.lineWidth=2;g.stroke()}
     g.restore()
    }else{
     const p=proj(l.x,l.y,z)
@@ -3864,32 +3976,34 @@ function renderDollhouse(){
     g.save()
     if(isPend){
      const topP=proj(l.x,l.y,wallH)
-     if(topP){g.beginPath();g.moveTo(topP[0],topP[1]);g.lineTo(p[0],p[1]);g.strokeStyle='#475569';g.lineWidth=1.4;g.stroke()}
+     if(topP){g.beginPath();g.moveTo(topP[0],topP[1]);g.lineTo(p[0],p[1]);g.strokeStyle='#475569';g.lineWidth=1.2;g.stroke()}
     }
-    const rPx=Math.max(3,Math.min(11,focal*(isPanel?.18:cat==='직부등'?.14:.06)/p[2]))
+    const rPx=Math.max(2.5,Math.min(7,focal*(isPanel?.14:cat==='직부등'?.11:.05)/p[2]))
     g.beginPath()
-    if(isPanel)g.rect(p[0]-rPx,p[1]-rPx,rPx*2,rPx*2)
+    if(isPanel)g.roundRect(p[0]-rPx,p[1]-rPx,rPx*2,rPx*2,2)
     else g.arc(p[0],p[1],rPx,0,Math.PI*2)
-    g.fillStyle=on?'#fff7d6':'#64748b'
-    if(on){g.shadowColor='#f59e0b';g.shadowBlur=12}
+    g.fillStyle=on?'#fffbeb':'#64748b'
+    if(on){g.shadowColor='#f59e0b';g.shadowBlur=8}
     g.fill()
-    g.strokeStyle=on?'#f59e0b':'#334155';g.lineWidth=1.2;g.stroke()
+    g.strokeStyle=on?'rgba(217,119,6,.75)':'#334155';g.lineWidth=1;g.stroke()
     g.restore()
    }
   }
  }
 
- // Room name labels floating softly on floor
+ // Frosted-glass room name pills floating softly on floor
  g.save()
- g.font='600 12px Pretendard,sans-serif';g.textAlign='center';g.textBaseline='middle'
+ g.font='600 11px Pretendard,sans-serif';g.textAlign='center';g.textBaseline='middle'
  for(const r of state.rooms){
   const f=roomFrame(r),[wx,wy]=f.toWorld(f.cx,f.cy)
   const p=proj(wx,wy,.05)
   if(!p)continue
-  g.lineWidth=3;g.strokeStyle=dayAmt>.15?'rgba(255,255,255,.85)':'rgba(15,23,42,.85)'
-  g.strokeText(r.name,p[0],p[1])
-  g.fillStyle=dayAmt>.15?'#334155':'#e2e8f0'
-  g.fillText(r.name,p[0],p[1])
+  const tw=g.measureText(r.name).width+16,th=22
+  g.beginPath();g.roundRect(p[0]-tw/2,p[1]-th/2,tw,th,11)
+  g.fillStyle=dayAmt>.15?'rgba(255,255,255,.84)':'rgba(15,23,42,.78)';g.fill()
+  g.strokeStyle=dayAmt>.15?'rgba(203,213,225,.8)':'rgba(148,163,184,.3)';g.lineWidth=1;g.stroke()
+  g.fillStyle=dayAmt>.15?'#1e293b':'#f1f5f9'
+  g.fillText(r.name,p[0],p[1]+.5)
  }
  g.restore()
 
@@ -3923,12 +4037,20 @@ function renderDollhouse(){
   renderDollhouse()
  },{passive:false})
  const fmtHour=h=>{const hh=Math.floor(h),mm=h%1?'30':'00';return String(hh).padStart(2,'0')+':'+mm}
- $('sunHour').value=state.sunHour??14
- $('sunHourText').textContent=fmtHour(state.sunHour??14)
+ const syncTimeUI=()=>{
+  const h=state.sunHour??14
+  $('sunHour').value=h
+  $('sunHourText').textContent=fmtHour(h)
+  document.querySelectorAll('#timePills button').forEach(b=>b.classList.toggle('active',Math.abs(Number(b.dataset.hour)-h)<=1))
+ }
+ syncTimeUI()
+ document.querySelectorAll('#timePills button').forEach(b=>b.onclick=()=>{
+  state.sunHour=Number(b.dataset.hour)
+  syncTimeUI();drawCompass();dirty=true;renderDollhouse()
+ })
  $('sunHour').oninput=()=>{
   state.sunHour=$('sunHour').valueAsNumber
-  $('sunHourText').textContent=fmtHour(state.sunHour)
-  drawCompass();dirty=true;renderDollhouse()
+  syncTimeUI();drawCompass();dirty=true;renderDollhouse()
  }
  $('sunSeason').value=state.sunSeason||'equinox'
  $('sunSeason').onchange=()=>{state.sunSeason=$('sunSeason').value;drawCompass();dirty=true;renderDollhouse()}

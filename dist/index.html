@@ -5,10 +5,10 @@
 *{box-sizing:border-box}body{margin:0;background:#f3f4f5;color:#22272c;font:14px "Malgun Gothic",sans-serif;letter-spacing:-.4px}header,nav,.row,footer{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header{padding:16px 3%;background:white;border-bottom:1px solid #ddd}strong{font-size:23px;letter-spacing:-1px}strong span{color:#df622a}button,select,input{font:inherit;color:inherit;border:1px solid #d7dbde;border-radius:8px;background:white;padding:9px 12px;min-width:0}button{cursor:pointer;font-weight:600}button:hover{border-color:#e87943}button.active,.dark{background:#232a32;color:white;border-color:#232a32}.push{margin-left:auto}main{display:grid;grid-template-columns:minmax(0,1fr) 284px;min-height:calc(100vh - 75px)}article{padding:22px 3%;min-width:0}nav{margin-bottom:16px}aside{background:white;padding:22px;border-left:1px solid #ddd}h2{font-size:16px;margin:0 0 16px}label{display:flex;align-items:center;justify-content:space-between;margin:12px 0}input,select{width:108px}input[type=range],select{accent-color:#ea7134;width:100%}small,p,footer{color:#606b76;font-size:12px;line-height:1.7}hr{border:0;border-top:1px solid #e4e6ea;margin:23px 0}canvas{display:block;width:100%;height:clamp(380px,65vh,980px);background:#e6e9ec;border-radius:12px;touch-action:none;cursor:crosshair}footer{margin-top:14px}.scale{background:linear-gradient(90deg,#2545b2,#00adc2,#66d882,#ffdf46,#ff782f,#d72929);width:155px;height:9px;border-radius:9px}output{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}#hint{min-height:21px}#count{color:#ac491d;font-weight:bold}fieldset{border:0;margin:0;padding:0}fieldset:disabled{opacity:.45}button:disabled{opacity:.5} @media(max-width:800px){main{display:block}canvas{height:47vh}header{gap:5px}button{padding:8px}aside{border:0}header small{display:none}}
 </style>
 <header><strong><span>☀</span> 빛결</strong><small>조명 스튜디오</small>
-<button class="push" id="upload">평면도 열기</button><button id="open">불러오기</button><button id="save" class="dark">프로젝트 저장</button></header>
+<button class="push" id="upload">PDF · 평면도 열기</button><button id="open">불러오기</button><button id="save" class="dark">프로젝트 저장</button></header>
 <input hidden type=file id="file">
 <main><article>
-<nav id="tools"><button data-mode="select" class="active">↖ 선택 · 이동</button><button data-mode="room">⬡ 실 그리기</button><button data-mode="add">＋ 조명 배치</button><button data-mode="probe">⊕ 조도 측정</button><button data-mode="scale">↔ 축척</button><button id="undo">↶ 실행 취소</button><button class="push" id="export">PNG 내보내기</button></nav>
+<nav id="tools"><button data-mode="select" class="active">↖ 선택 · 이동</button><button data-mode="edit">경계 수정</button><button data-mode="room">⬡ 실 그리기</button><button data-mode="add">＋ 조명 배치</button><button data-mode="probe">⊕ 조도 측정</button><button data-mode="scale">↔ 축척</button><button id="undo">↶ 실행 취소</button><button class="push" id="export">PNG 내보내기</button></nav>
 <div class="row"><h2 id="title">예제 평면</h2><h2 class="push" id="count"></h2></div>
 <div class="row" style="margin-bottom:12px"><select id="room" aria-label="실 선택" style="width:170px"></select><button id="finish">영역 완성</button><button id="rename">이름 변경</button><button id="erase">영역 삭제</button><small id="guide"></small></div>
 <canvas id="plan" aria-label="평면도 조명 작업 영역"></canvas>
@@ -56,7 +56,7 @@ function setMode(value){
  $('finish').hidden=mode!=='room'
  $('guide').textContent=mode==='room'?'방 모서리를 순서대로 찍고 영역 완성 · Esc 취소':''
  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode))
- $('hint').textContent={room:'첫 점을 다시 눌러도 닫힙니다. 실행 취소로 마지막 꼭짓점을 지울 수 있어요.',select:'조명을 선택하고 드래그하세요. 원 안의 숫자는 조명 번호입니다.',add:'도면을 클릭해 선택한 조명과 같은 사양으로 배치하세요.',probe:'도면에서 조도를 확인할 지점을 클릭하세요.',scale:'실제 길이를 아는 선분의 양 끝을 차례로 클릭하세요.'}[mode]
+ $('hint').textContent={edit:'실을 클릭하고 꼭짓점을 드래그하세요. 변을 클릭하면 점 추가, 점을 우클릭하면 삭제합니다.',room:'첫 점을 다시 눌러도 닫힙니다. 실행 취소로 마지막 꼭짓점을 지울 수 있어요.',select:'조명을 선택하고 드래그하세요. 원 안의 숫자는 조명 번호입니다.',add:'도면을 클릭해 선택한 조명과 같은 사양으로 배치하세요.',probe:'도면에서 조도를 확인할 지점을 클릭하세요.',scale:'실제 길이를 아는 선분의 양 끝을 차례로 클릭하세요.'}[mode]
  draw()
 }
 function prepare(){
@@ -122,9 +122,10 @@ function rebuild(fn){
  dirty=false
 }
 function choose(index){
+ const editing=mode==="edit"
  state.active=index
  if(index>=0)selected=state.lights.findIndex(l=>locate(l.x,l.y)===index)
- dirty=true;setMode('select');sync()
+ dirty=true;setMode(editing?'edit':'select');sync()
 }
 $('room').onchange=()=>choose(+$('room').value)
 $('rename').onclick=()=>{
@@ -200,6 +201,10 @@ function draw(){
   outline(draft);ctx.strokeStyle='#e95a10';ctx.lineWidth=3;ctx.stroke()
   for(const [a,b] of draft){ctx.beginPath();ctx.arc(a*unit,b*unit,5,0,2*Math.PI);ctx.fillStyle='#e95a10';ctx.fill()}
  }
+ if(mode==='edit'&&state.active>=0){
+  ctx.fillStyle='#ff6420'
+  for(const [x,y] of state.rooms[state.active].points)ctx.fillRect(x*unit-4,y*unit-4,8,8)
+ }
  const [x,y]=start||state.probe
  ctx.strokeStyle='#171923';ctx.lineWidth=2;ctx.beginPath()
  ctx.moveTo(x*unit-9,y*unit);ctx.lineTo(x*unit+9,y*unit);ctx.moveTo(x*unit,y*unit-9);ctx.lineTo(x*unit,y*unit+9);ctx.stroke()
@@ -232,9 +237,30 @@ function position(e){
  const r=canvas.getBoundingClientRect()
  return [(e.clientX-r.left-left)/unit,(e.clientY-r.top-topEdge)/unit]
 }
+let vertex=-1
+canvas.oncontextmenu=e=>{if(mode==='edit')e.preventDefault()}
 canvas.onpointerdown=e=>{
  const [x,y]=position(e)
  if(x<0||y<0||x>state.width||y>depth())return
+ if(mode==='edit'){
+  const pts=state.rooms[state.active]?.points||[]
+  const distance=p=>Math.hypot(p[0]-x,p[1]-y)*unit
+  vertex=pts.findIndex(p=>distance(p)<9)
+  if(vertex>=0){
+   if(e.button===2){
+    if(pts.length>3&&valid(pts.filter((_,i)=>i!==vertex))){snapshot();pts.splice(vertex,1);sync()}
+    vertex=-1;return
+   }
+   snapshot();drag=e.pointerId;canvas.setPointerCapture(drag);return
+  }
+  const edge=pts.findIndex((a,i)=>{
+   const b=pts[(i+1)%pts.length],dx=b[0]-a[0],dy=b[1]-a[1]
+   const t=clamp(((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1),1)
+   return distance([a[0]+t*dx,a[1]+t*dy])<7
+  })
+  if(edge>=0){snapshot();pts.splice(edge+1,0,[x,y]);sync();return}
+  state.active=locate(x,y);sync();return
+ }
  if(mode==='room'){
   if(draft.length>=3&&Math.hypot(x-draft[0][0],y-draft[0][1])*unit<10)return $('finish').click()
   draft.push([x,y]);draw();return
@@ -270,6 +296,12 @@ canvas.onpointerdown=e=>{
 canvas.onpointermove=e=>{
  if(drag!==e.pointerId)return
  const [x,y]=position(e)
+ if(mode==='edit'&&vertex>=0){
+  const pts=state.rooms[state.active].points.slice()
+  pts[vertex]=[clamp(x,state.width),clamp(y,depth())]
+  if(valid(pts)){state.rooms[state.active].points=pts;dirty=true;draw()}
+  return
+ }
  if(!visible(locate(x,y)))return
  Object.assign(state.lights[selected],{x:clamp(x,state.width),y:clamp(y,depth())})
  dirty=true;draw()
@@ -312,9 +344,141 @@ $('save').onclick=()=>{
  download(url,'빛결.json');setTimeout(()=>URL.revokeObjectURL(url),5000)
 }
 $('export').onclick=()=>download(canvas.toDataURL(),'빛결.png')
+async function readPlan(file){
+ const root='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/'
+ const pdf=await import(root+'pdf.min.mjs')
+ pdf.GlobalWorkerOptions.workerSrc=root+'pdf.worker.min.mjs'
+ const doc=await pdf.getDocument({data:await file.arrayBuffer(),cMapUrl:root+'cmaps/',cMapPacked:true,isEvalSupported:false}).promise
+ try{
+  const page=await doc.getPage(doc.numPages>1?Number(prompt('분석할 페이지 번호 (1~'+doc.numPages+')','1')):1)
+  const text=(await page.getTextContent()).items.filter(t=>t.str?.trim())
+  const vertical=text.filter(t=>Math.abs(t.transform[1])>Math.abs(t.transform[0]))
+  const rotation=vertical.length>text.length/2?(vertical.filter(t=>t.transform[1]<0).length>vertical.length/2?270:90):0
+  const view=page.getViewport({scale:1,rotation:rotation||page.rotate})
+  const scale=2800/Math.max(view.width,view.height)
+  const viewport=page.getViewport({scale,rotation:view.rotation})
+  const sheet=document.createElement('canvas')
+  sheet.width=Math.round(viewport.width);sheet.height=Math.round(viewport.height)
+  const pen=sheet.getContext('2d',{willReadFrequently:true})
+  await page.render({canvasContext:pen,viewport}).promise
+  const ratio=sheet.height/sheet.width
+  const match=text.map(t=>t.str).join(' ').match(/1\s*[:：]\s*(\d{2,4})/)
+  const denominator=Number(prompt('도면 축척 분모 확인 (1:200이면 200)',match?.[1]||100))
+  if(!(denominator>0&&denominator<100000))throw Error()
+  const width=view.width*.0254/72*denominator
+  const labels=[]
+  for(const t of text){
+   const name=t.str.trim()
+   if(!/(실|방|존|공간|부엌|주방|거실|침실|욕실|현관|창고|복도|홀|서재|로비|발코니|화장|오픈|보이드|room|kitchen|office|bath|void)/i.test(name)||name.length>30)continue
+   const [x,y]=viewport.convertToViewportPoint(t.transform[4],t.transform[5])
+   labels.push({name,x:x+t.width*scale/2,y:y-t.height*scale/2,skip:/오픈|보이드|void/i.test(name)})
+  }
+  const rooms=segment(pen,sheet.width,sheet.height,labels,width)
+  return {rooms,width,ratio,src:sheet.toDataURL('image/png')}
+ }finally{await doc.destroy()}
+}
+function segment(pen,w,h,labels,width){
+ const step=4,W=Math.floor(w/step),H=Math.floor(h/step),N=W*H
+ const raw=pen.getImageData(0,0,w,h).data
+ const walls=new Uint8Array(N),owner=new Int32Array(N),queue=new Int32Array(N)
+ for(let i=0;i<N;i++){
+  const x=i%W*step,y=Math.floor(i/W)*step
+  let ink=0
+  for(let dy=0;dy<step;dy++)for(let dx=0;dx<step;dx++)
+   ink+=255-raw[((y+dy)*w+x+dx)*4]
+  if(ink>880)walls[i]=1
+ }
+ const blocked=new Uint8Array(N)
+ for(let i=W+1;i<N-W-1;i++){
+  if(walls[i]||walls[i-1]||walls[i+1]||walls[i-W]||walls[i+W])blocked[i]=1
+ }
+ let head=0,tail=0
+ function add(i,id){
+  if(i>=0&&i<N&&!blocked[i]&&!owner[i]){owner[i]=id;queue[tail++]=i}
+ }
+ for(let i=0;i<N;i++)if(i<W||i>=N-W||i%W===0||i%W===W-1)add(i,-1)
+ labels.forEach((l,k)=>{
+  const center=Math.floor(l.y/step)*W+Math.floor(l.x/step)
+  for(let r=0;r<15;r++){
+   const before=tail
+   for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++)add(center+y*W+x,k+1)
+   if(tail>before&&r>=4)break
+  }
+ })
+ function flood(){
+  while(head<tail){
+   const i=queue[head++],id=owner[i]
+   if(i%W)add(i-1,id)
+   if(i%W<W-1)add(i+1,id)
+   add(i-W,id);add(i+W,id)
+  }
+ }
+ flood()
+ if(!labels.length){
+  for(let i=0;i<N&&labels.length<80;i++){
+   if(owner[i]||blocked[i])continue
+   const before=tail
+   add(i,labels.length+1);flood()
+   if(tail-before>N*.003&&tail-before<N*.6)labels.push({name:'공간 '+(labels.length+1)})
+   else for(let j=before;j<tail;j++)owner[queue[j]]=-1
+  }
+ }
+ const rooms=[]
+ labels.forEach((l,k)=>{
+  if(l.skip)return
+  const edges=new Map(),stride=W+1
+  let area=0
+  for(let i=0;i<N;i++){
+   if(owner[i]!==k+1)continue
+   area++
+   const a=i+Math.floor(i/W)
+   if(owner[i-W]!==k+1)edges.set(a,a+1)
+   if(owner[i+1]!==k+1)edges.set(a+1,a+1+stride)
+   if(owner[i+W]!==k+1)edges.set(a+1+stride,a+stride)
+   if(owner[i-1]!==k+1)edges.set(a+stride,a)
+  }
+  if(area<N*.00015)return
+  let loop=[]
+  while(edges.size){
+   let p=edges.keys().next().value
+   const first=p,line=[]
+   while(edges.has(p)){
+    line.push([p%stride,Math.floor(p/stride)])
+    const next=edges.get(p);edges.delete(p);p=next
+   }
+   if(p===first&&line.length>loop.length)loop=line
+  }
+  if(loop.length<4)return
+  loop.push(loop[0])
+  // Remove thin dead ends caused by dimension lines and text strokes.
+  for(let i=loop.length-2;i>0;i--){
+   for(let j=Math.max(0,i-35);j<i-5;j++){
+    if(Math.hypot(loop[i][0]-loop[j][0],loop[i][1]-loop[j][1])<3){
+     loop.splice(j+1,i-j-1);i=j+1;break
+    }
+   }
+  }
+  const points=simplify(loop,3.6).slice(0,-1).map(p=>p.map(v=>v*step*width/w))
+  if(valid(points))rooms.push({name:l.name,points})
+ })
+ return rooms
+}
+function simplify(line,tolerance){
+ const a=line[0],b=line.at(-1)
+ let index=0,max=tolerance
+ const dx=b[0]-a[0],dy=b[1]-a[1]
+ for(let i=1;i<line.length-1;i++){
+  const [x,y]=line[i]
+  const t=clamp(((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1),1)
+  const distance=Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy)
+  if(distance>max){max=distance;index=i}
+ }
+ if(!index)return [a,b]
+ return simplify(line.slice(0,index+1),tolerance).slice(0,-1).concat(simplify(line.slice(index),tolerance))
+}
 function pick(project){
  const file=$('file')
- file.accept=project?'.json':'image/png,image/jpeg,image/webp'
+ file.accept=project?'.json':'application/pdf,.pdf,image/png,image/jpeg,image/webp'
  file.value=''
  file.onchange=async()=>{
   const f=file.files[0];if(!f)return
@@ -327,6 +491,10 @@ function pick(project){
     if(!Array.isArray(next.rooms)||!next.rooms.every(r=>typeof r.name==='string'&&r.points.every(p=>p.length===2&&p.every(Number.isFinite))&&valid(r.points)))throw Error()
     const positive=n=>Number.isFinite(n)&&n>0
     if(data.version!==1||!positive(next.width)||!positive(next.ratio)||!positive(next.height)||!Number.isFinite(next.plane)||next.plane<0||next.plane>=next.height||!Array.isArray(next.probe)||next.probe.length!==2||!next.probe.every(Number.isFinite)||!['A','B','C'].every(k=>typeof next.groups[k]==='boolean')||!Array.isArray(next.lights)||!next.lights.every(l=>Number.isFinite(l.x)&&Number.isFinite(l.y)&&positive(l.flux)&&positive(l.angle)&&l.angle<180&&Number.isFinite(l.dim)&&['A','B','C'].includes(l.group)))throw Error()
+   }else if(/\.pdf$/i.test(f.name)){
+    $("hint").textContent="PDF 분석 중…"
+    const plan=await readPlan(f);src=plan.src
+    next={...state,rooms:plan.rooms,active:-1,width:plan.width,ratio:plan.ratio,lights:[],probe:[plan.width/2,plan.width*plan.ratio/2]}
    }else{
     src=await new Promise((resolve,reject)=>{
      const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(f)
@@ -336,7 +504,7 @@ function pick(project){
     if(!/^data:image\/(png|jpeg|webp);base64,/.test(src))throw Error()
     img=new Image();img.src=src;await img.decode()
    }
-   if(!project){
+   if(!next){
     const width=Number(prompt('여백을 포함한 이미지 전체 가로 길이 (m). 나중에 축척 도구로 조정할 수 있어요.','10'))
     if(!Number.isFinite(width)||width<=0)return
     const ratio=img.height/img.width
@@ -345,8 +513,8 @@ function pick(project){
    if(!confirm('현재 작업을 닫고 새 파일을 열까요?'))return
    image=img;source=src;state=next;historyList=[];selected=next.lights.length?0:-1
    $('title').textContent=f.name
-   dirty=true;setMode(!state.rooms.length?'room':selected<0?'add':'select');sync()
-  }catch{alert('PNG, JPG, WebP 평면도 또는 빛결 프로젝트 파일을 확인하세요.')}
+   dirty=true;setMode(!state.rooms.length?'room':selected<0?'edit':'select');sync();if(!project&&next.rooms.length)$('guide').textContent=next.rooms.length+'개 후보 · 실 선택 후 꼭짓점을 드래그하세요.'
+  }catch(error){console.error(error);$('hint').textContent='PDF 분석 또는 파일 열기 실패';alert('PDF, PNG, JPG, WebP 평면도 또는 빛결 프로젝트 파일을 확인하세요.')}
  }
  file.click()
 }

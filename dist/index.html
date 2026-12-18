@@ -312,9 +312,7 @@ aside{
  font-size:12.5px;font-weight:500;
 }
 #stats button.active{background:var(--dark-solid);color:#fff;border-color:var(--dark-solid)}
-#groups{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-#groups button{padding:9px;border-radius:12px;background:#fff;border:1px solid var(--line)}
-#groups button.active{background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff;border-color:transparent;box-shadow:0 6px 14px rgba(249,115,22,.28)}
+
 #detail{font-size:11.5px;color:var(--muted);margin-top:4px}
 #designNotes:not(:has(.designWrap)){display:none}
 #designNotes{margin:14px 0}
@@ -595,7 +593,7 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
     <button type="button" role="tab" data-tab="auto" class="active" aria-selected="true">자동배치</button>
     <button type="button" role="tab" data-tab="rooms" aria-selected="false">조도·실</button>
     <button type="button" role="tab" data-tab="fixture" aria-selected="false">조명</button>
-    <button type="button" role="tab" data-tab="space" aria-selected="false">회로·공간</button>
+    <button type="button" role="tab" data-tab="space" aria-selected="false">공간</button>
    </div>
   </div>
 
@@ -645,7 +643,7 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
       <div class="spec" id="oneSpec"></div>
       <label>광속 (lm)<input type=number id="flux" min=1 max=100000></label>
       <label>빔 각도 (°)<input type=number id="angle" min=5 max=170></label>
-      <label>회로<select id="group" style="width:92px"><option>A</option><option>B</option><option>C</option></select></label>
+
       <label>밝기<b id="percent"></b></label>
       <input type=range id="dim" min=0 max=100>
       <div class="btn-grid">
@@ -657,10 +655,7 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
    </div>
 
    <div class="tab-pane" data-pane="space">
-    <div class="card">
-     <h2>회로별 점등</h2>
-     <div id="groups"></div>
-    </div>
+
     <div class="card">
      <h2>공간 설정</h2>
      <label>천장고 (m)<input type=number id="height" step=".1" min=".2" max="50"></label>
@@ -722,7 +717,7 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
 <label>전체 밝기 미리보기 <b id="levelText">100%</b></label>
 <input type="range" min="0" max="100" value="100" aria-label="미리보기 밝기" id="level3">
 <hr><div class="row"><b>조명별 확인</b><button class="push" id="showAll3">전체 보기</button></div>
-<p>목록에서 번호를 누르면 해당 조명만 켜서 비교합니다. 꺼진 회로는 유지됩니다.</p>
+<p>목록에서 번호를 누르면 해당 조명만 켜서 비교합니다.</p>
 <div id="lampList"></div>
 <p>문자와 가구 기호를 걸러낸 뒤 긴 채움·빗금 벽을 찾습니다. 빠진 벽과 기둥은 구조 그리기로 추가하세요. 천장고는 모든 실에 적용됩니다.</p>
 <p>수직 하향광과 간략한 반사광을 적용한 분위기 예시입니다. 자연광·가구·실제 마감은 제외합니다. 색온도와 점등 비교는 미리보기 전용이며 적용한 구조는 평면 조도와 다음 자동 배치에 반영됩니다.</p>
@@ -970,9 +965,9 @@ function explainRoom(room,index,lights,metrics){
  let why=''
  if(!count)why='측정할 면적이 없습니다. 실 경계와 구조를 확인하세요.'
  else if(target===0)why=manual?'목표가 0 lx여서 자동 조명은 제외하고 수동 조명만 유지합니다.':'목표가 0 lx여서 자동 조명을 배치하지 않습니다.'
- else if(short)why='평균이 목표보다 '+fmt(target-average)+' lx 낮습니다. 배치 공간과 회로, 주 조명의 광속을 확인하세요.'
+ else if(short)why='평균이 목표보다 '+fmt(target-average)+' lx 낮습니다. 배치 공간과 주 조명의 광속을 확인하세요.'
  else if(!active.length)why='수동 조명만으로 평균 목표를 충족해 추가 조명이 필요 없습니다.'+(average>target*1.15?' 목표에 더 가깝게 맞추려면 수동 조명을 낮추세요.':'')
- else if(average>target*1.15)why='평균이 목표보다 높습니다. 기존 조명의 밝기와 회로를 확인하세요.'
+ else if(average>target*1.15)why='평균이 목표보다 높습니다. 기존 조명의 밝기를 확인하세요.'
  else{
   const main=active.filter(l=>l.kind!==profile.accent)
   const edgeDistance=l=>Math.min(...room.points.map(([x,y],i)=>{
@@ -1400,8 +1395,7 @@ function watts(l){
 function compareStudy(){
  const o=studyOptions(),index=studyIndex,room=state.rooms[index]
  if(o.begin14>=o.end14)throw Error('점등 종료 시각을 시작보다 늦게 입력하세요.')
- const group=Object.keys(state.groups).find(k=>state.groups[k])
- if(!group)throw Error('회로를 하나 켜세요.')
+ const group='A'
  const {x0,y0,w,h}=layers[index]
  const samples=[]
  for(let row=0;row<32;row++)for(let col=0;col<32;col++){
@@ -1469,11 +1463,7 @@ function arrange(all,change=null){
  const prior=change&&state.lights.find(l=>l.auto&&locate(l.x,l.y)===index)
  if(!state.rooms.length||(!all&&index<0))return alert('먼저 실을 지정하세요.')
  const choice=prior?.mainChoice===''||byName.has(prior?.mainChoice)||defaults.includes(prior?.mainChoice)?prior.mainChoice:$('autoKind').value
- const group=prior&&state.groups[prior.group]?prior.group:Object.keys(state.groups).find(k=>state.groups[k])
- if(!state.groups[group]&&change?.value!==0){
-  if(change)goal.value=state.rooms[index].targetLux??''
-  return alert('배치할 조명의 회로를 켜세요.')
- }
+ const group='A'
  const targets=state.rooms.map((r,i)=>all||i===index?change?.value??r.targetLux??recipe(r).lux:null)
  const keep=state.lights.filter(l=>!l.auto||targets[locate(l.x,l.y)]==null)
  if(!change&&keep.length!==state.lights.length&&!confirm('해당 실의 기존 자동 배치를 다시 계산할까요?'))return
@@ -1513,11 +1503,11 @@ function arrange(all,change=null){
 $('allLights').onclick=()=>arrange(true)
 $('oneLight').onclick=()=>arrange(false)
 $('schedule').onclick=()=>{
- const rows=['번호,실,종류,X(mm),Y(mm),천장고(mm),광속(lm),빔각,밝기(%),회로,점등,정격전력(W),분류,사양구분']
+ const rows=['번호,실,종류,X(mm),Y(mm),천장고(mm),광속(lm),빔각,밝기(%),점등,정격전력(W),분류,사양구분']
  state.lights.forEach((l,i)=>{
   const name=state.rooms[locate(l.x,l.y)]?.name||'영역 밖'
   const safe=name.replace(/^[\s=+@-]+/,'').replaceAll('"','""')
-  rows.push([i+1,'"'+safe+'"',(defaults.includes(l.kind)||byName.has(l.kind))?l.kind:'기타',Math.round(l.x*1000),Math.round(l.y*1000),Math.round(state.height*1000),Number(l.flux),Number(l.angle),Number(l.dim),l.group,state.groups[l.group]?'ON':'OFF',byName.get(l.kind)?.w??'',byName.get(l.kind)?.category??'',byName.has(l.kind)?(byName.get(l.kind).example?'예시':'첨부 목록'):''].join(','))
+  rows.push([i+1,'"'+safe+'"',(defaults.includes(l.kind)||byName.has(l.kind))?l.kind:'기타',Math.round(l.x*1000),Math.round(l.y*1000),Math.round(state.height*1000),Number(l.flux),Number(l.angle),Number(l.dim),l.dim>0?'ON':'OFF',byName.get(l.kind)?.w??'',byName.get(l.kind)?.category??'',byName.has(l.kind)?(byName.get(l.kind).example?'예시':'첨부 목록'):''].join(','))
  })
  const url=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv'}))
  download(url,'빛결_조명배치.csv');setTimeout(()=>URL.revokeObjectURL(url),5000)
@@ -1688,11 +1678,11 @@ function sync(){
  const l=state.lights[selected]
  $('settings').disabled=!l
  $('selected').textContent=l?'조명 '+(selected+1):'조명을 배치하세요'
- for(const key of ['flux','angle','kind','group','dim'])$(key).value=(l||lamp(0,0))[key]
+ for(const key of ['flux','angle','kind','dim'])$(key).value=(l||lamp(0,0))[key]
  spec('kind')
  $('percent').textContent=(l?.dim??100)+'%'
  for(const key of ['height','plane'])$(key).value=state[key]
- for(const b of $('groups').children)b.classList.toggle('active',state.groups[b.textContent])
+
  draw()
 }
 function position(e){
@@ -1832,7 +1822,7 @@ $('copy').onclick=()=>{
  selected=state.lights.length-1;sync()
 }
 $('remove').onclick=()=>{snapshot();state.lights.splice(selected,1);selected=Math.min(selected,state.lights.length-1);sync()}
-for(const key of ['height','plane','flux','dim','angle','group','kind']){
+for(const key of ['height','plane','flux','dim','angle','kind']){
  const el=$(key)
  el[key==='dim'?'oninput':'onchange']=()=>{
   const v=el.tagName==='SELECT'?el.value:el.valueAsNumber
@@ -1847,11 +1837,7 @@ for(const key of ['height','plane','flux','dim','angle','group','kind']){
   sync()
  }
 }
-for(const name of ['A','B','C']){
- const b=document.createElement('button');b.textContent=name
- b.onclick=()=>{snapshot();state.groups[name]=!state.groups[name];sync()}
- $('groups').append(b)
-}
+
 function download(url,name){
  const a=document.createElement('a');a.href=url;a.download=name;a.click()
 }
@@ -2352,6 +2338,12 @@ function pick(project,dropped){
     next={...state,corners:[],rooms:[],active:-1,width,ratio,probe:[width/2,width*ratio/2],lights:[],groups:{A:true,B:true,C:true}}
    }
    if(!document.body.classList.contains('start')&&!confirm('현재 작업을 닫고 새 파일을 열까요?')){$('hint').textContent='열기를 취소했습니다.';return}
+   // Preserve the visible state of legacy projects using individual brightness.
+   for(const light of next.lights){
+    if(next.groups[light.group]===false)light.dim=0
+    light.group='A'
+   }
+   next.groups={A:true,B:true,C:true}
    document.body.classList.remove('start');resetView();image=img;source=src;analysisImage=filtered;state=next;historyList=[];selected=next.lights.length?0:-1
    $('title').textContent=f.name
    dirty=true;setMode(!state.rooms.length?'room':selected<0?'edit':'select');sync();if(!project&&next.rooms.length)$('guide').textContent=next.rooms.length+'개 후보 · 주황색 사각형에 스냅 · Alt로 일시 해제'
@@ -2727,7 +2719,7 @@ function list(){
  for(const l of lamps){
   const b=document.createElement('button'),num=document.createElement('i'),title=document.createElement('b'),spec=document.createElement('small')
   num.textContent=l.id+1;title.textContent=l.kind
-  spec.textContent=l.blocked?'구조와 겹침 · 위치 확인':l.flux+' lm · '+l.angle+'° · '+l.dim+'% · '+l.group+(state.groups[l.group]?'':' 꺼짐')
+  spec.textContent=l.blocked?'구조와 겹침 · 위치 확인':l.flux+' lm · '+l.angle+'° · '+l.dim+'%'
   b.append(num,title,spec);b.classList.toggle('active',solo===l.id)
   b.onclick=()=>focusLamp(l.id);$('lampList').append(b)
  }

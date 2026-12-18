@@ -23,7 +23,9 @@ body.start header,body.start main,body:not(.start) #landing{display:none}
 <footer><button id="snap" class="active" aria-pressed="true" title="Alt를 누르면 일시 해제">코너 스냅</button><button id="fit" title="전체 도면 보기">전체 보기</button><b id="zoom"></b><small>Ctrl + 휠 확대·축소 · 휠 버튼 드래그 이동</small><button id="heat">히트맵 켜짐</button>0 <div class="scale"></div> 800+ lx <span class="push" id="size"></span></footer>
 <p id="hint"></p>
 </article>
-<aside><h2>실별 평균 직접 조도</h2><div id="stats"></div><p>지정한 실 안의 조명만 계산합니다. 실 경계는 빛을 차단하는 것으로 가정합니다.</p><hr><h2>측정점 직접 조도</h2><output id="lux"></output> lx
+<aside><h2>실별 평균 직접 조도</h2><div id="stats"></div><p>지정한 실 안의 조명만 계산합니다. 실 경계는 빛을 차단하는 것으로 가정합니다.</p><hr><h2>실별 목표 조도</h2>
+<label for="goal"><span id="goalName" style="overflow-wrap:anywhere"></span><input id="goal" type="number" min="0" step="any" placeholder="미설정" aria-label="목표 조도 (lx)" style="flex-shrink:0"> lx</label>
+<small id="goalHelp" role="status"></small><hr><h2>측정점 직접 조도</h2><output id="lux"></output> lx
 <p id="detail"></p><hr>
 <h2 id="selected">조명 설정</h2>
 <fieldset id="settings">
@@ -143,6 +145,8 @@ function rebuild(fn){
   const button=document.createElement('button')
   button.style.cssText='display:block;width:100%;margin:5px 0;text-align:left;overflow-wrap:anywhere'
   button.textContent=name+' · '+lamps.length+'등 · '+(count?Math.round(total/count)+' lx':'—')
+  const target=state.rooms[index].targetLux
+  if(target!=null)button.textContent+=' · 목표 '+target+' lx'
   button.classList.toggle('active',state.active===index)
   button.onclick=()=>choose(index)
   $('stats').append(button)
@@ -150,6 +154,32 @@ function rebuild(fn){
  if(!layers.length)$('stats').textContent='실 그리기로 분석할 영역을 지정하세요.'
  dirty=false
 }
+const goal=$('goal')
+let goalRoom
+function updateGoal(index){
+ const r=state.rooms[index]
+ if(goalRoom!==r || document.activeElement!==goal) goal.value=r?.targetLux??''
+ goalRoom=r
+ goal.disabled=!r
+ $('goalName').textContent=r?.name??'실 미선택'
+ $('goalHelp').textContent=!r?'실을 선택하거나 측정점을 실 안에 찍으세요.':state.active<0?'측정점이 있는 실에 적용됩니다.':'선택한 실에 적용됩니다.'
+}
+goal.onchange=()=>{
+ if(!goalRoom)return
+ if(!goal.validity.valid){
+  goal.value=goalRoom.targetLux??''
+  $('goalHelp').textContent='0 이상의 숫자를 입력하세요. 기존 값을 유지합니다.'
+  return
+ }
+ const value=goal.value===''?undefined:goal.valueAsNumber
+ if(value===goalRoom.targetLux)return
+ snapshot()
+ if(value===undefined)delete goalRoom.targetLux
+ else goalRoom.targetLux=value
+ dirty=true
+ draw()
+}
+goal.onkeydown=e=>{if(e.key==='Enter')goal.blur()}
 function choose(index){
  const editing=mode==="edit"
  state.active=index
@@ -245,6 +275,7 @@ function draw(){
  ctx.strokeStyle='#171923';ctx.lineWidth=2;ctx.beginPath()
  ctx.moveTo(x*unit-9,y*unit);ctx.lineTo(x*unit+9,y*unit);ctx.moveTo(x*unit,y*unit-9);ctx.lineTo(x*unit,y*unit+9);ctx.stroke()
  const room=locate(...state.probe)
+ updateGoal(state.active>=0?state.active:room)
  const values=fn.map((f,i)=>locate(state.lights[i].x,state.lights[i].y)===room?f(...state.probe):0)
  $('undo').disabled=!historyList.length&&!draft.length
  if(!visible(room)){
@@ -636,7 +667,7 @@ function pick(project,dropped){
     next=data.state;src=data.source
     if(!Array.isArray(next.corners)||!next.corners.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))next.corners=[]
     next.rooms??=[];next.active=-1
-    if(!Array.isArray(next.rooms)||!next.rooms.every(r=>typeof r.name==='string'&&r.points.every(p=>p.length===2&&p.every(Number.isFinite))&&valid(r.points)))throw Error()
+    if(!Array.isArray(next.rooms)||!next.rooms.every(r=>typeof r.name==='string'&&(r.targetLux==null||(Number.isFinite(r.targetLux)&&r.targetLux>=0))&&r.points.every(p=>p.length===2&&p.every(Number.isFinite))&&valid(r.points)))throw Error()
     const positive=n=>Number.isFinite(n)&&n>0
     if(data.version!==1||!positive(next.width)||!positive(next.ratio)||!positive(next.height)||!Number.isFinite(next.plane)||next.plane<0||next.plane>=next.height||!Array.isArray(next.probe)||next.probe.length!==2||!next.probe.every(Number.isFinite)||!['A','B','C'].every(k=>typeof next.groups[k]==='boolean')||!Array.isArray(next.lights)||!next.lights.every(l=>Number.isFinite(l.x)&&Number.isFinite(l.y)&&positive(l.flux)&&positive(l.angle)&&l.angle<180&&Number.isFinite(l.dim)&&['A','B','C'].includes(l.group)))throw Error()
    }else if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'||(await f.slice(0,5).text())==='%PDF-'){
@@ -683,4 +714,36 @@ $('landing').ondrop=e=>{
 $('upload').onclick=()=>pick(false)
 $('open').onclick=()=>pick(true)
 window.onresize=()=>{if(!document.body.classList.contains('start'))draw()}
+async function checkRevision(){
+ if(checking||document.hidden)return
+ checking=true
+ try{
+  const response=await fetch('https://api.github.com/repos/hyeok00005/bitgyeol-studio/commits?path=dist/index.html&per_page=1',{cache:'no-store'})
+  if(!response.ok)return
+  const [latest]=await response.json()
+  if(!/^[0-9a-f]{40}$/.test(latest?.sha))return
+  const url='https://htmlpreview.github.io/?https://github.com/hyeok00005/bitgyeol-studio/blob/'+latest.sha+'/dist/index.html'
+  if(location.href===url)return
+  if(!knownRevision){knownRevision=latest.sha;return}
+  if(knownRevision===latest.sha)return
+  if(document.body.classList.contains('start')&&!$('drop').disabled){
+   location.replace(url)
+   return
+  }
+  let link=$('published')
+  if(!link){
+   link=document.createElement('a')
+   link.id='published'
+   link.textContent='새 버전 열기 ↗'
+   link.target='_blank'
+   link.rel='noopener'
+   document.querySelector('header').append(link)
+  }
+  link.href=url
+ }catch{}finally{checking=false}
+}
+let checking=false,knownRevision=location.href.match(/blob\/([a-f0-9]{40})\//)?.[1]
+window.addEventListener('focus',checkRevision)
+document.addEventListener('visibilitychange',checkRevision)
+checkRevision()
 </script></html>

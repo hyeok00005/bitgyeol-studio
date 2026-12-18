@@ -45,7 +45,7 @@ body.start header,body.start main,body:not(.start) #landing{display:none}
 <p id="report" role="status"></p><button id="schedule">배치 좌표 CSV</button>
 <p>도면 좌측 상단 기준, 오른쪽 X · 아래쪽 Y. 현장 적용 전 천장 구조와 설비 간섭을 확인하세요.</p><hr><h2>실별 평균 직접 조도</h2><div id="stats"></div><p>지정한 실 안의 조명만 계산합니다. 실 경계는 빛을 차단하는 것으로 가정합니다.</p><hr><h2>실별 목표 조도</h2>
 <label for="goal"><span id="goalName" style="overflow-wrap:anywhere"></span><input id="goal" type="number" min="0" step="any" placeholder="미설정" aria-label="목표 조도 (lx)" style="flex-shrink:0"> lx</label>
-<small id="goalHelp" role="status"></small><hr><h2>측정점 직접 조도</h2><output id="lux"></output> lx
+<small>목표 lx를 입력하고 Enter를 누르면 이 실의 자동 조명 수와 밝기가 조정됩니다.</small><br><small id="goalHelp" role="status"></small><hr><h2>측정점 직접 조도</h2><output id="lux"></output> lx
 <p id="detail"></p><hr>
 <h2 id="selected">조명 설정</h2>
 <fieldset id="settings">
@@ -202,17 +202,22 @@ function grid(room,index,pitch,existing){
  }
  return result
 }
-function arrange(all){
- if(!state.rooms.length||(!all&&state.active<0))return alert('먼저 실을 지정하세요.')
- const angle=Number($('autoKind').value)
- const kind=$('kind').options[$('autoKind').selectedIndex].text
- const flux=$('autoFlux').valueAsNumber,fallback=$('fallback').valueAsNumber
+function arrange(all,change=null){
+ const index=change?.index??state.active
+ const prior=change&&state.lights.find(l=>l.auto&&locate(l.x,l.y)===index)
+ if(!state.rooms.length||(!all&&index<0))return alert('먼저 실을 지정하세요.')
+ const angle=prior?.angle??Number($('autoKind').value)
+ const kind=prior?.kind??$('kind').options[$('autoKind').selectedIndex].text
+ const flux=prior?.flux??$('autoFlux').valueAsNumber,fallback=$('fallback').valueAsNumber
  if(!(flux>=100&&flux<=100000&&fallback>=1&&fallback<=5000))return alert('광속과 목표 조도를 확인하세요.')
- const group=Object.keys(state.groups).find(k=>state.groups[k])
- if(!group)return alert('사용할 회로를 하나 켜세요.')
- const targets=state.rooms.map((r,i)=>all||i===state.active?r.targetLux??fallback:null)
+ const group=prior?.group??Object.keys(state.groups).find(k=>state.groups[k])
+ if(!state.groups[group]){
+  if(change)goal.value=state.rooms[index].targetLux??''
+  return alert('배치할 조명의 회로를 켜세요.')
+ }
+ const targets=state.rooms.map((r,i)=>all||i===index?change?.value??r.targetLux??fallback:null)
  const keep=state.lights.filter(l=>!l.auto||targets[locate(l.x,l.y)]==null)
- if(keep.length!==state.lights.length&&!confirm('해당 실의 기존 자동 배치를 다시 계산할까요?'))return
+ if(!change&&keep.length!==state.lights.length&&!confirm('해당 실의 기존 자동 배치를 다시 계산할까요?'))return
  const previous=state.lights
  const plans=[]
  try{
@@ -302,6 +307,11 @@ goal.onchange=()=>{
  }
  const value=goal.value===''?undefined:goal.valueAsNumber
  if(value===goalRoom.targetLux)return
+ if(value!==undefined){
+  arrange(false,{index:state.rooms.indexOf(goalRoom),value})
+  goal.value=goalRoom.targetLux??''
+  return
+ }
  snapshot()
  if(value===undefined)delete goalRoom.targetLux
  else goalRoom.targetLux=value

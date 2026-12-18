@@ -516,6 +516,25 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
  #sim .stage{height:48dvh;min-height:310px}
  #sim .side{overflow:visible}
 }
+#study{width:min(1080px,96vw);max-height:92dvh;overflow:auto;border:0;border-radius:20px;padding:24px;color:#23272c;background:#f6f6f4;font:14px Pretendard,sans-serif}
+#study::backdrop{background:#10172299}
+#study h2{font-size:23px;margin:0}
+#study h3{font-size:16px;margin:14px 0}
+#study label{display:flex;align-items:center;justify-content:space-between;margin:8px 0}
+#study input{width:115px;height:32px}
+#study button,#study select,#study input{padding:7px 10px;border:1px solid #d7d9dd;border-radius:8px;font:inherit}
+#study button{cursor:pointer}
+#study .dark{background:#222831;color:white}
+#study p,#study small{font-size:13px;color:#535e69;line-height:1.65}
+.studyBody{display:grid;grid-template-columns:300px minmax(0,1fr);gap:22px}
+#study canvas{display:block;position:static;width:100%;height:auto;background:#e9edef;border-radius:10px;margin:8px 0;cursor:pointer}
+#cases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#cases section{background:white;padding:12px;border-radius:12px;border:1px solid #dedfdf}
+#cases strong{font-size:21px}
+#cases button{width:100%}
+#study summary{cursor:pointer}
+@media(max-width:900px){.studyBody,#cases{grid-template-columns:1fr}#study{padding:16px}}
+
 </style>
 <body class="start">
 <section id="landing">
@@ -570,7 +589,7 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
      <div class="kpi-num"><output id="lux">0</output><span>lx</span></div>
      <div class="kpi-bar"></div>
     </div>
-    <div class="kpi-meta">측정점 직접 조도<br><span id="detail">도면 클릭 시 측정</span></div>
+    <div class="kpi-meta">측정점 예상 조도<br><span id="detail">도면 클릭 시 측정</span></div>
    </div>
    <div class="side-tabs" role="tablist" aria-label="작업 패널 전환">
     <button type="button" role="tab" data-tab="auto" class="active" aria-selected="true">자동배치</button>
@@ -589,6 +608,7 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
      <button class="catalogBtn" id="pickAuto"><span>종류별 조명 찾기</span><span>›</span></button>
      <p>수동 조명을 유지하고 목표 조도, 빛의 고른 정도, 조명 수를 비교해 배치합니다.</p>
      <div class="btn-grid">
+      <button id="studyOpen" style="grid-column:1/-1">3안 비교 · 전력 · 자연광</button>
       <button class="dark" id="allLights">전체 실 배치</button>
       <button id="oneLight">선택 실</button>
      </div>
@@ -610,7 +630,7 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
      <div id="goalHelp" role="status"></div><div id="goalReason"></div>
     </div>
     <div class="card">
-     <h2>실별 평균 직접 조도</h2>
+     <h2>실별 평균 예상 조도</h2>
      <div id="stats"></div>
      <p>실 경계와 적용한 벽·기둥은 빛을 차단합니다. 실별 수치를 누르면 균제도와 밝기 범위를 볼 수 있습니다.</p>
     </div>
@@ -708,6 +728,31 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
 <p>수직 하향광과 간략한 반사광을 적용한 분위기 예시입니다. 자연광·가구·실제 마감은 제외합니다. 색온도와 점등 비교는 미리보기 전용이며 적용한 구조는 평면 조도와 다음 자동 배치에 반영됩니다.</p>
 </div></div></dialog>
 
+<dialog id="study">
+<form id="studyForm">
+<div class="row"><h2>배치안 비교</h2><button type="button" class="push" id="exitStudy">닫기</button></div>
+<div class="studyBody">
+<section>
+<h3>분석할 실</h3>
+<select id="studyRoom" aria-label="분석할 실"></select>
+<label>기준 목표 (lx)<input type="number" id="studyTarget" min="1" max="10000" required></label>
+<h3>창과 자연광</h3>
+<canvas id="windowPlan" width="560" height="300"></canvas>
+<small>외벽을 눌러 창을 추가하거나 해제하세요. 주황색은 창이 있는 벽입니다.</small>
+<div class="row"><b id="windowCount"></b><button type="button" id="clearGlass">창 초기화</button></div>
+<div id="settings14"></div>
+</section>
+<section>
+<h3>같은 공간에서 비교하기</h3>
+<div id="cases"></div>
+<p id="studyStatus" role="status"></p>
+<button class="dark" id="calculate" type="submit">세 가지 배치안 계산</button>
+<p>경제형은 등 수와 전력을 줄이고 균제도형은 밝기 편차를 줄입니다. 고조도형은 기준의 125%를 목표로 합니다. 수동 조명은 유지합니다.</p>
+<details open><summary>계산 조건과 한계</summary><p>서울 기본값 · 한국 표준시. 북쪽은 도면 위쪽에서 시계 방향입니다. 각 창은 선택한 벽 중앙에 놓이며 벽 길이보다 넓을 수 없습니다. 맑은 날 태양 위치와 창 면적, 투과율, 거리, 실내 차폐로 추정하며 반사광과 외부 건물은 제외합니다.</p>
+<p>균제도는 최저/평균 조도입니다. 창을 지정하지 않으면 자연광은 0입니다. 실 평균에 맞춰 자동등 전체를 함께 조절하므로 어두운 지점이 남을 수 있습니다. 월 사용량은 선택일의 시간별 추정치를 반복합니다. 정격 전력이 없는 등은 100 lm/W로 추정하며 디밍과 전력이 비례한다고 가정합니다. 요금은 입력 단가 기준입니다.</p>
+<p>적용하면 선택 시각의 디밍과 창 설정이 저장됩니다. 평면에 자연광이 합산되며 3D는 인공조명만 표시합니다.</p></details>
+</section></div>
+</form></dialog>
 <script>
 const $=id=>document.getElementById(id)
 const canvas=$('plan'), ctx=canvas.getContext('2d')
@@ -992,12 +1037,13 @@ function rebuild(fn){
   tile.width=Math.max(8,Math.round(120*w/Math.max(w,h)))
   tile.height=Math.max(8,Math.round(120*h/Math.max(w,h)))
   const pen=tile.getContext('2d'),data=pen.createImageData(tile.width,tile.height)
+  const day=daylight(state.rooms[index])
   const lamps=fn.filter((f,i)=>owners[i]===index)
   let total=0,count=0,minimum=Infinity,peak=0,low=0,high=0,near=0
   const target=state.rooms[index].targetLux
   for(let i=0;i<data.data.length/4;i++){
    const x=x0+(i%tile.width+.5)*w/tile.width,y=y0+(Math.floor(i/tile.width)+.5)*h/tile.height
-   let sum=0
+   let sum=day(x,y)
    for(const f of lamps)sum+=f(x,y)
    if(occupied(state.rooms[index],x,y))continue
    if(inside(points,x,y)){
@@ -1143,9 +1189,9 @@ function evaluateLayout(fixtures,samples,base,needed,target,budget){
  // Soft design preferences, not standards. A feasible target takes precedence.
  const score=(gap>0?10+gap*25:0)+Math.sqrt(variance/m)+2*dark/m+hot/m+
   .03*Math.max(0,peak-1.4)+.095*n/Math.max(1,budget)+.004*n
- return {score,fixtures:fixtures.map((l,j)=>({...l,dim:Math.max(1,Math.ceil(100*dim[j]))})),gap}
+ return {score,uniformity:Math.min(...values)/(values.reduce((a,b)=>a+b,0)/m||1),fixtures:fixtures.map((l,j)=>({...l,dim:Math.max(1,Math.ceil(100*dim[j]))})),gap}
 }
-function mixRoom(i,need,keep,group,choice){
+function mixRoom(i,need,keep,group,choice,policy=-1){
  const room=state.rooms[i],profile=recipe(room)
  const {x0,y0,w,h,average}=layers[i],target=need+average
  const main=choice||(Math.min(w,h)<1.6&&profile.lux===100?'FL-55':profile.main)
@@ -1204,11 +1250,218 @@ function mixRoom(i,need,keep,group,choice){
    }
    const fixtures=make(chosen,accent).concat(make(usable,main))
    const result=evaluateLayout(fixtures,samples,base,need/target,target,budget)
+   if(result&&policy===0)result.score+=result.fixtures.reduce((v,l)=>v+.04+.012*watts(l),0)
+   if(result&&policy===1)result.score+=3*(1-result.uniformity)
    if(result&&(!best||result.score<best.score))best=result
   }
   if(pitch===.6||best?.gap===0&&pitch<start*.58)break
  }
  return best?.fixtures||[]
+}
+
+const studyFields=[
+ ['glassWidth','창 너비 (m)',2,.1,50],['glassHeight','창 높이 (m)',1.5,.1,20],
+ ['transmit','유리 투과율 (%)',60,0,100],['north14','진북 방향 (°)',0,0,360],
+ ['latitude14','위도 (°)',37.5665,-90,90],['longitude14','경도 (°)',126.978,-180,180],
+ ['date14','분석일',new Date().toISOString().slice(0,10)],['hour14','비교 시각 (시)',12,0,23],
+ ['begin14','점등 시작 (시)',9,0,23],['end14','점등 종료 (시)',18,1,24],
+ ['days14','월 사용일',22,1,31],['rate14','전력 단가 (원/kWh)',150,0,10000]
+]
+for(const [id,title,value,min,max] of studyFields){
+ const label=document.createElement('label'),input=document.createElement('input')
+ label.textContent=title;input.id=id;input.required=true
+ input.type=id==='date14'?'date':'number'
+ if(min!=null){input.min=min;input.max=max;input.step=['hour14','begin14','end14','days14'].includes(id)?1:'any'}
+ input.value=value;label.append(input);$('settings14').append(label)
+}
+let studyIndex,glassEdges=[]
+function studyOptions(){
+ const opts={edges:glassEdges.slice()}
+ for(const [id] of studyFields)opts[id]=id==='date14'?$(id).value:$(id).valueAsNumber
+ return opts
+}
+function windowGeometry(room,o){
+ const edges=[]
+ if(!o||!Array.isArray(o.edges))return edges
+ const points=room.points
+ const sign=Math.sign(points.reduce((sum,[x,y],i)=>{
+  const [a,b]=points[(i+1)%points.length]
+  return sum+x*b-y*a
+ },0))
+ for(const i of o.edges){
+  if(!Number.isInteger(i)||!points[i])continue
+  const [x,y]=points[i],[a,b]=points[(i+1)%points.length]
+  const length=Math.hypot(a-x,b-y)
+  if(length<.01)continue
+  edges.push({x:(x+a)/2,y:(y+b)/2,nx:sign*(b-y)/length,ny:sign*(x-a)/length,width:Math.min(length,o.glassWidth)})
+ }
+ return edges
+}
+function daylight(room,o=room.daylight,hour=o?.hour14){
+ const windows=windowGeometry(room,o)
+ if(!windows.length)return ()=>0
+ const rad=Math.PI/180,lat=o.latitude14*rad,north=o.north14*rad
+ const date=new Date(o.date14+'T00:00:00Z')
+ const day=(date-Date.UTC(date.getUTCFullYear(),0,0))/86400000
+ const decl=23.45*rad*Math.sin(2*Math.PI*(284+day)/365)
+ const B=2*Math.PI*(day-81)/364
+ const correction=9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B)
+ const angle=(15*(hour-12)+o.longitude14-135+correction/4)*rad
+ const up=Math.sin(lat)*Math.sin(decl)+Math.cos(lat)*Math.cos(decl)*Math.cos(angle)
+ if(!(up>0))return ()=>0
+ const east=-Math.cos(decl)*Math.sin(angle)
+ const n=Math.cos(lat)*Math.sin(decl)-Math.sin(lat)*Math.cos(decl)*Math.cos(angle)
+ const sx=east*Math.cos(north)+n*Math.sin(north),sy=east*Math.sin(north)-n*Math.cos(north)
+ const blocks=barriers(room)
+ const height=Math.min(o.glassHeight,state.height)
+ for(const w of windows){
+  const incidence=Math.max(0,w.nx*sx+w.ny*sy)
+  w.light=(7000*up+75000*Math.sqrt(up)*incidence)*o.transmit/100*w.width*height/Math.PI
+ }
+ return (x,y)=>{
+  let sum=0
+  for(const w of windows){
+   const dx=w.x-x,dy=w.y-y,d=dx*w.nx+dy*w.ny
+   if(d<=0)continue
+   const blocked=blocks.some(e=>{
+    const det=dx*e.dy-dy*e.dx
+    if(Math.abs(det)<1e-9)return false
+    const a=e.x-x,b=e.y-y,t=(a*e.dy-b*e.dx)/det,k=(a*dy-b*dx)/det
+    return t>0&&t<.99999&&k>=0&&k<=1
+   })
+   const z=Math.max(.1,state.height-state.plane-height/2)
+   if(!blocked)sum+=w.light*d*z/(dx*dx+dy*dy+z*z+w.width*w.width/4)**2
+  }
+  return sum
+ }
+}
+function studyMap(canvas,fixtures=[]){
+ const room=state.rooms[studyIndex],{x0,y0,w,h}=layers[studyIndex]
+ const scale=Math.min((canvas.width-40)/w,(canvas.height-40)/h)
+ const coords=room.points.map(([x,y])=>[(x-x0-w/2)*scale+canvas.width/2,(y-y0-h/2)*scale+canvas.height/2])
+ const pen=canvas.getContext('2d')
+ pen.clearRect(0,0,canvas.width,canvas.height)
+ pen.beginPath();coords.forEach(p=>pen.lineTo(...p));pen.closePath()
+ pen.fillStyle='#fff';pen.fill();pen.strokeStyle='#374151';pen.lineWidth=4;pen.stroke()
+ for(const i of glassEdges){
+  const a=coords[i],b=coords[(i+1)%coords.length]
+  if(!a)continue
+  pen.strokeStyle='#ec7325';pen.lineWidth=9;pen.beginPath();pen.moveTo(...a);pen.lineTo(...b);pen.stroke()
+ }
+ for(const l of fixtures){
+  pen.fillStyle=l.dim?'#263647':'#bac0c8';pen.beginPath()
+  pen.arc((l.x-x0-w/2)*scale+canvas.width/2,(l.y-y0-h/2)*scale+canvas.height/2,6,0,Math.PI*2);pen.fill()
+ }
+ return coords
+}
+function resetComparison(){
+ $('cases').replaceChildren()
+ $('studyStatus').textContent='실과 창을 확인한 뒤 계산하세요.'
+ $('windowCount').textContent='창 '+glassEdges.length+'곳'
+ studyMap($('windowPlan'))
+}
+function loadStudy(){
+ studyIndex=Number($('studyRoom').value)
+ const room=state.rooms[studyIndex]
+ $('studyTarget').value=(room.targetLux===room.studyApplied&&room.studyTarget)||room.targetLux||recipe(room).lux
+ glassEdges=Array.isArray(room.daylight?.edges)?room.daylight.edges.filter(i=>Number.isInteger(i)&&room.points[i]):[]
+ for(const [id,,value] of studyFields)$(id).value=room.daylight?.[id]??value
+ resetComparison()
+}
+$('studyRoom').onchange=loadStudy
+$('studyForm').oninput=resetComparison
+$('studyOpen').onclick=()=>{
+ if(!state.rooms.length)return alert('실 영역을 먼저 지정하세요.')
+ $('studyRoom').replaceChildren(...state.rooms.map((r,i)=>new Option(r.name,i)))
+ $('studyRoom').value=Math.max(0,state.active)
+ loadStudy();$('study').showModal()
+}
+$('exitStudy').onclick=()=>$('study').close()
+$('clearGlass').onclick=()=>{glassEdges=[];resetComparison()}
+$('windowPlan').onclick=e=>{
+ const canvas=e.currentTarget,r=canvas.getBoundingClientRect()
+ const x=(e.clientX-r.left)*canvas.width/r.width,y=(e.clientY-r.top)*canvas.height/r.height
+ const coords=studyMap(canvas)
+ let best=-1,distance=20
+ coords.forEach(([a,b],i)=>{
+  const [u,v]=coords[(i+1)%coords.length],dx=u-a,dy=v-b
+  const t=clamp(((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1),1)
+  const d=Math.hypot(x-a-t*dx,y-b-t*dy)
+  if(d<distance){distance=d;best=i}
+ })
+ if(best<0)return
+ if(glassEdges.includes(best))glassEdges=glassEdges.filter(i=>i!==best)
+ else glassEdges.push(best)
+ resetComparison()
+}
+function watts(l){
+ return state.groups[l.group]?(byName.get(l.kind)?.w||l.flux/100)*l.dim/100:0
+}
+function compareStudy(){
+ const o=studyOptions(),index=studyIndex,room=state.rooms[index]
+ if(o.begin14>=o.end14)throw Error('점등 종료 시각을 시작보다 늦게 입력하세요.')
+ const group=Object.keys(state.groups).find(k=>state.groups[k])
+ if(!group)throw Error('회로를 하나 켜세요.')
+ const {x0,y0,w,h}=layers[index]
+ const samples=[]
+ for(let row=0;row<32;row++)for(let col=0;col<32;col++){
+  const x=x0+w*(col+.5)/32,y=y0+h*(row+.5)/32
+  if(inside(room.points,x,y)&&!occupied(room,x,y))samples.push([x,y])
+ }
+ if(!samples.length)throw Error('측정 가능한 영역이 없습니다.')
+ const mean=values=>values.reduce((a,b)=>a+b,0)/values.length
+ const measure=lights=>{
+  const fn=prepare(lights)
+  return samples.map(([x,y])=>fn.reduce((v,f)=>v+f(x,y),0))
+ }
+ const keep=state.lights.filter(l=>!l.auto||locate(l.x,l.y)!==index)
+ const manual=keep.filter(l=>locate(l.x,l.y)===index)
+ const base=measure(manual),fixed=mean(base),fixedW=manual.reduce((v,l)=>v+watts(l),0)
+ const sky=daylight(room,o),natural=samples.map(p=>sky(...p))
+ const hours=[]
+ for(let h=o.begin14;h<o.end14;h++){
+  const sun=daylight(room,o,h+.5)
+  hours.push(mean(samples.map(p=>sun(...p))))
+ }
+ $('cases').replaceChildren()
+ for(const [mode,title] of ['경제형','균제도 우선형','고조도형'].entries()){
+  const target=+$('studyTarget').value*(mode===2?1.25:1)
+  const saved=layers[index].average
+  let lamps=[]
+  try{
+   layers[index].average=fixed
+   if(target>fixed)lamps=mixRoom(index,target-fixed,keep,group,$('autoKind').value,mode)
+  }finally{layers[index].average=saved}
+  const electric=measure(lamps),avg=mean(electric)
+  const ratio=lux=>avg?clamp((target-fixed-lux)/avg,1):0
+  const factor=ratio(mean(natural))
+  const applied=lamps.map(l=>({...l,dim:Math.ceil(l.dim*factor)}))
+  const adjusted=measure(applied)
+  const values=adjusted.map((v,i)=>v+base[i]+natural[i])
+  const total=mean(values),minimum=Math.min(...values)
+  const power=lamps.reduce((v,l)=>v+watts(l),0)
+  const current=fixedW+applied.reduce((v,l)=>v+watts(l),0)
+  const baseline=(fixedW+power*ratio(0))*hours.length*o.days14/1000
+  const energy=hours.reduce((v,lux)=>v+fixedW+power*ratio(lux),0)*o.days14/1000
+  const card=document.createElement('section')
+  card.innerHTML='<b>'+title+'</b><canvas width="380" height="280"></canvas><strong>'+total.toFixed(0)+' lx</strong><p>목표 '+target+' lx · 평균 '+(total+.01<target?'미달':'충족')+
+   '<br>최저 '+minimum.toFixed(0)+' lx · 균제도 '+(total?minimum/total:0).toFixed(2)+
+   '<br>조명 '+(manual.length+lamps.length)+'개 · '+current.toFixed(1)+' W<br>월 '+energy.toFixed(1)+' kWh<br>약 '+Math.round(energy*o.rate14).toLocaleString()+'원<br>주광 절감 '+(baseline?100*(1-energy/baseline):0).toFixed(1)+'%</p><button type="button">이 안 적용</button>'
+  studyMap(card.querySelector('canvas'),manual.concat(applied))
+  card.querySelector('button').onclick=()=>{
+   snapshot()
+   room.studyTarget=+$('studyTarget').value;room.studyApplied=target;room.daylight=o;room.targetLux=target
+   state.lights=keep.concat(applied)
+   state.active=index;selected=applied.length?keep.length:-1
+   $('study').close();setMode('select');sync()
+  }
+  $('cases').append(card)
+ }
+ $('studyStatus').textContent=o.hour14+'시 평균 자연광 '+mean(natural).toFixed(0)+' lx · 창 없는 동일 제어 대비 주광 디밍 절감률 · 이 실 기준'
+}
+$('studyForm').onsubmit=e=>{
+ e.preventDefault()
+ try{compareStudy()}catch(error){$('studyStatus').textContent=error.message}
 }
 
 function arrange(all,change=null){
@@ -1405,7 +1658,7 @@ function draw(){
  if(!visible(room)||occupied(state.rooms[room],...state.probe)){
   $('lux').textContent='—';$('detail').textContent='조도 측정으로 실 안의 지점을 찍으세요.';return
  }
- $('lux').textContent=Math.round(values.reduce((a,b)=>a+b,0))
+ $('lux').textContent=Math.round(daylight(state.rooms[room])(...state.probe)+values.reduce((a,b)=>a+b,0))
  $('detail').textContent=selected<0?'십자 표시 위치의 예상값':'선택한 조명 기여분 '+Math.round(values[selected])+' lx'
  $('count').textContent='조명 '+fn.length+'개'
  $('size').textContent=state.width.toFixed(2)+' × '+depth().toFixed(2)+' m'

@@ -8,13 +8,14 @@
 <button class="push" id="upload">평면도 열기</button><button id="open">불러오기</button><button id="save" class="dark">프로젝트 저장</button></header>
 <input hidden type=file id="file">
 <main><article>
-<nav id="tools"><button data-mode="select" class="active">↖ 선택 · 이동</button><button data-mode="add">＋ 조명 배치</button><button data-mode="probe">⊕ 조도 측정</button><button data-mode="scale">↔ 축척</button><button id="undo">↶ 실행 취소</button><button class="push" id="export">PNG 내보내기</button></nav>
+<nav id="tools"><button data-mode="select" class="active">↖ 선택 · 이동</button><button data-mode="room">⬡ 실 그리기</button><button data-mode="add">＋ 조명 배치</button><button data-mode="probe">⊕ 조도 측정</button><button data-mode="scale">↔ 축척</button><button id="undo">↶ 실행 취소</button><button class="push" id="export">PNG 내보내기</button></nav>
 <div class="row"><h2 id="title">예제 평면</h2><h2 class="push" id="count"></h2></div>
+<div class="row" style="margin-bottom:12px"><select id="room" aria-label="실 선택" style="width:170px"></select><button id="finish">영역 완성</button><button id="rename">이름 변경</button><button id="erase">영역 삭제</button><small id="guide"></small></div>
 <canvas id="plan" aria-label="평면도 조명 작업 영역"></canvas>
 <footer><button id="heat">히트맵 켜짐</button>0 <div class="scale"></div> 800+ lx <span class="push" id="size"></span></footer>
 <p id="hint"></p>
 </article>
-<aside><h2>측정점 직접 조도</h2><output id="lux"></output> lx
+<aside><h2>실별 평균 직접 조도</h2><div id="stats"></div><p>지정한 실 안의 조명만 계산합니다. 실 경계는 빛을 차단하는 것으로 가정합니다.</p><hr><h2>측정점 직접 조도</h2><output id="lux"></output> lx
 <p id="detail"></p><hr>
 <h2 id="selected">조명 설정</h2>
 <fieldset id="settings">
@@ -28,14 +29,18 @@
 <hr><h2>공간 설정</h2>
 <label>천장고 (m)<input type=number id="height" step=".1" min=".2" max="50"></label>
 <label>측정면 (m)<input type=number id="plane" min="0" step=".1" max="49.9"></label>
-<p>수직 하향 등기구의 광속과 빔 각도로 추정한 직접광입니다. 벽 차폐, 반사광, 자연광은 계산에서 제외합니다.</p>
+<p>수직 하향 등기구의 광속과 빔 각도로 추정한 직접광입니다. 실 내부 장애물, 반사광, 자연광은 계산에서 제외합니다.</p>
 </aside></main>
 <script>
 const $=id=>document.getElementById(id)
 const canvas=$('plan'), ctx=canvas.getContext('2d')
-const map=document.createElement('canvas'), pixels=map.getContext('2d')
+
 const lamp=(x,y,group='A')=>({x,y,group,flux:1200,angle:65,dim:100,kind:'다운라이트'})
-let state={width:10,ratio:.7,height:2.6,plane:.8,probe:[5,3.5],groups:{A:true,B:true,C:true},
+let draft=[]
+function rectangle(name,x,y,w,h){
+ return {name,points:[[x,y],[x+w,y],[x+w,y+h],[x,y+h]]}
+}
+let state={rooms:[rectangle('거실',0,0,6,7),rectangle('침실',6,0,4,3.5),rectangle('서재',6,3.5,4,3.5)],active:-1,width:10,ratio:.7,height:2.6,plane:.8,probe:[5,3.5],groups:{A:true,B:true,C:true},
  lights:[lamp(1.5,1.6),lamp(4.3,1.6),lamp(1.5,4.9),lamp(4.3,4.9),lamp(7.9,1.7,'B'),lamp(7.9,5.2,'C')]}
 let selected=0,mode='select',heat=true,historyList=[],drag=null,start=null,image=null,source='',dirty=true
 let left,topEdge,unit
@@ -46,9 +51,12 @@ function snapshot(){
  if(historyList.length>50)historyList.shift()
 }
 function setMode(value){
+ if(mode!==value||value==='room')draft=[]
  mode=value; start=null
+ $('finish').hidden=mode!=='room'
+ $('guide').textContent=mode==='room'?'방 모서리를 순서대로 찍고 영역 완성 · Esc 취소':''
  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode))
- $('hint').textContent={select:'조명을 선택하고 드래그하세요. 원 안의 숫자는 조명 번호입니다.',add:'도면을 클릭해 선택한 조명과 같은 사양으로 배치하세요.',probe:'도면에서 조도를 확인할 지점을 클릭하세요.',scale:'실제 길이를 아는 선분의 양 끝을 차례로 클릭하세요.'}[mode]
+ $('hint').textContent={room:'첫 점을 다시 눌러도 닫힙니다. 실행 취소로 마지막 꼭짓점을 지울 수 있어요.',select:'조명을 선택하고 드래그하세요. 원 안의 숫자는 조명 번호입니다.',add:'도면을 클릭해 선택한 조명과 같은 사양으로 배치하세요.',probe:'도면에서 조도를 확인할 지점을 클릭하세요.',scale:'실제 길이를 아는 선분의 양 끝을 차례로 클릭하세요.'}[mode]
  draw()
 }
 function prepare(){
@@ -63,21 +71,97 @@ function prepare(){
  })
 }
 const colors=[[37,69,178],[0,173,194],[102,216,130],[255,223,70],[255,120,47],[215,41,41]]
-function rebuild(fn){
- const aspect=state.ratio
- map.width=Math.max(1,Math.round(190/Math.max(1,aspect)))
- map.height=Math.max(1,Math.round(190*Math.min(1,aspect)))
- const data=pixels.createImageData(map.width,map.height)
- for(let i=0;i<data.data.length/4;i++){
-  const x=(i%map.width+.5)*state.width/map.width,y=(Math.floor(i/map.width)+.5)*depth()/map.height
-  let sum=0
-  for(const f of fn)sum+=f(x,y)
-  const t=Math.min(4.99999,sum/160),k=Math.floor(t)
-  for(let c=0;c<3;c++)data.data[4*i+c]=colors[k][c]+(colors[k+1][c]-colors[k][c])*(t-k)
-  data.data[4*i+3]=166
+function inside(points,x,y){
+ let result=false
+ for(let i=0,j=points.length-1;i<points.length;j=i++){
+  const [ax,ay]=points[i],[bx,by]=points[j]
+  if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)result=!result
  }
- pixels.putImageData(data,0,0); dirty=false
+ return result
 }
+function locate(x,y){return state.rooms.findIndex(r=>inside(r.points,x,y))}
+function visible(i){return i>=0&&(state.active<0||i===state.active)}
+function outline(points){
+ ctx.beginPath()
+ points.forEach(([x,y],i)=>i?ctx.lineTo(x*unit,y*unit):ctx.moveTo(x*unit,y*unit))
+}
+let layers=[]
+function rebuild(fn){
+ layers=[]
+ $('stats').replaceChildren()
+ const owners=state.lights.map(l=>locate(l.x,l.y))
+ state.rooms.forEach(({name,points},index)=>{
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
+  const x0=Math.min(...xs),y0=Math.min(...ys)
+  const w=Math.max(...xs)-x0,h=Math.max(...ys)-y0
+  const tile=document.createElement('canvas')
+  tile.width=Math.max(8,Math.round(120*w/Math.max(w,h)))
+  tile.height=Math.max(8,Math.round(120*h/Math.max(w,h)))
+  const pen=tile.getContext('2d'),data=pen.createImageData(tile.width,tile.height)
+  const lamps=fn.filter((f,i)=>owners[i]===index)
+  let total=0,count=0
+  for(let i=0;i<data.data.length/4;i++){
+   const x=x0+(i%tile.width+.5)*w/tile.width,y=y0+(Math.floor(i/tile.width)+.5)*h/tile.height
+   let sum=0
+   for(const f of lamps)sum+=f(x,y)
+   if(inside(points,x,y)){total+=sum;count++}
+   const t=Math.min(4.99999,sum/160),k=Math.floor(t)
+   for(let c=0;c<3;c++)data.data[4*i+c]=colors[k][c]+(colors[k+1][c]-colors[k][c])*(t-k)
+   data.data[4*i+3]=166
+  }
+  pen.putImageData(data,0,0)
+  layers.push({tile,x0,y0,w,h})
+  const button=document.createElement('button')
+  button.style.cssText='display:block;width:100%;margin:5px 0;text-align:left;overflow-wrap:anywhere'
+  button.textContent=name+' · '+lamps.length+'등 · '+(count?Math.round(total/count)+' lx':'—')
+  button.classList.toggle('active',state.active===index)
+  button.onclick=()=>choose(index)
+  $('stats').append(button)
+ })
+ if(!layers.length)$('stats').textContent='실 그리기로 분석할 영역을 지정하세요.'
+ dirty=false
+}
+function choose(index){
+ state.active=index
+ if(index>=0)selected=state.lights.findIndex(l=>locate(l.x,l.y)===index)
+ dirty=true;setMode('select');sync()
+}
+$('room').onchange=()=>choose(+$('room').value)
+$('rename').onclick=()=>{
+ const r=state.rooms[state.active],name=prompt('실 이름',r.name)?.trim()
+ if(name){snapshot();r.name=name;sync()}
+}
+$('erase').onclick=()=>{
+ if(!confirm('실 경계를 삭제할까요? 조명은 도면에 남습니다.'))return
+ snapshot();state.rooms.splice(state.active,1);choose(-1)
+}
+function cross(a,b,c){return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])}
+function intersects(a,b,c,d){
+ return cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0
+}
+function interior(points,a){
+ return inside(points,...a)&&!points.some((b,i)=>{
+  const c=points[(i+1)%points.length]
+  return Math.abs(cross(b,c,a))<1e-8&&(a[0]-b[0])*(a[0]-c[0])<=0&&(a[1]-b[1])*(a[1]-c[1])<=0
+ })
+}
+function valid(points){
+ const edges=points.map((a,i)=>[a,points[(i+1)%points.length]])
+ return points.length>=3&&Math.abs(edges.reduce((s,[a,b])=>s+cross([0,0],a,b),0))>1e-9&&
+ !edges.some(([a,b])=>edges.some(([c,d])=>intersects(a,b,c,d)))
+}
+$('finish').onclick=()=>{
+ if(!valid(draft))return alert('겹치지 않는 모서리 세 개 이상을 순서대로 찍어주세요.')
+ const overlaps=state.rooms.some(({points})=>draft.every(a=>points.some(b=>a[0]===b[0]&&a[1]===b[1]))||draft.some((a,i)=>{
+  const b=draft[(i+1)%draft.length]
+  return interior(points,a)||interior(points,[(a[0]+b[0])/2,(a[1]+b[1])/2])||points.some((c,j)=>interior(draft,c)||intersects(a,b,c,points[(j+1)%points.length]))
+ }))
+ if(overlaps)return alert('기존 실과 겹칩니다. 벽 안쪽으로 경계를 그려주세요.')
+ const name=prompt('실 이름','공간 '+(state.rooms.length+1))?.trim()
+ if(!name)return
+ snapshot();state.rooms.push({name,points:draft});draft=[];choose(state.rooms.length-1)
+}
+window.onkeydown=e=>{if(e.key==='Escape')setMode('select')}
 function sample(){
  ctx.strokeStyle='#81878b';ctx.lineWidth=.024
  for(const box of [[.45,.45,2.9,.9],[.45,1.35,.9,1.6],[1.7,1.9,1.45,.75],[.5,5.9,4.8,.65],[2,4.1,2.1,.95],[7.2,.4,1.8,2.15],[7.25,.5,.8,.5],[8.15,.5,.8,.5],[6.45,5.9,2.9,.65]])ctx.strokeRect(...box)
@@ -94,29 +178,47 @@ function draw(){
  ctx.fillStyle='white';ctx.fillRect(0,0,W,H)
  if(image)ctx.drawImage(image,0,0,W,H)
  const fn=prepare()
- if(heat){
-  if(dirty)rebuild(fn)
-  ctx.drawImage(map,0,0,W,H)
- }
+ if(dirty)rebuild(fn)
+ layers.forEach(({tile,x0,y0,w,h},i)=>{
+  if(!visible(i))return
+  ctx.save();outline(state.rooms[i].points);ctx.closePath()
+  ctx.strokeStyle=state.active===i?'#e86423':'#36404b';ctx.lineWidth=2;ctx.stroke()
+  ctx.clip()
+  if(heat)ctx.drawImage(tile,x0*unit,y0*unit,w*unit,h*unit)
+  ctx.restore()
+ })
  if(!image){ctx.save();ctx.scale(W/10,W/10);sample();ctx.restore()}
  state.lights.forEach((l,i)=>{
+  ctx.globalAlpha=visible(locate(l.x,l.y))?1:.35
   ctx.beginPath();ctx.arc(l.x*unit,l.y*unit,12,0,2*Math.PI)
   ctx.fillStyle=state.groups[l.group]?'#242832':'#888';ctx.fill()
   ctx.strokeStyle=i===selected?'#ff741c':'white';ctx.lineWidth=i===selected?4:2;ctx.stroke()
   ctx.font='bold 12px sans-serif';ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText(i+1,l.x*unit,l.y*unit+4)
  })
+ ctx.globalAlpha=1
+ if(draft.length){
+  outline(draft);ctx.strokeStyle='#e95a10';ctx.lineWidth=3;ctx.stroke()
+  for(const [a,b] of draft){ctx.beginPath();ctx.arc(a*unit,b*unit,5,0,2*Math.PI);ctx.fillStyle='#e95a10';ctx.fill()}
+ }
  const [x,y]=start||state.probe
  ctx.strokeStyle='#171923';ctx.lineWidth=2;ctx.beginPath()
  ctx.moveTo(x*unit-9,y*unit);ctx.lineTo(x*unit+9,y*unit);ctx.moveTo(x*unit,y*unit-9);ctx.lineTo(x*unit,y*unit+9);ctx.stroke()
- const values=fn.map(f=>f(...state.probe))
+ const room=locate(...state.probe)
+ const values=fn.map((f,i)=>locate(state.lights[i].x,state.lights[i].y)===room?f(...state.probe):0)
+ $('undo').disabled=!historyList.length&&!draft.length
+ if(!visible(room)){
+  $('lux').textContent='—';$('detail').textContent='조도 측정으로 실 안의 지점을 찍으세요.';return
+ }
  $('lux').textContent=Math.round(values.reduce((a,b)=>a+b,0))
  $('detail').textContent=selected<0?'십자 표시 위치의 예상값':'선택한 조명 기여분 '+Math.round(values[selected])+' lx'
  $('count').textContent='조명 '+fn.length+'개'
  $('size').textContent=state.width.toFixed(2)+' × '+depth().toFixed(2)+' m'
- $('undo').disabled=!historyList.length
 }
 function sync(){
  dirty=true
+ $('room').replaceChildren(new Option('전체 실',-1),...state.rooms.map((r,i)=>new Option(r.name,i)))
+ $('room').value=state.active
+ $('rename').disabled=$('erase').disabled=state.active<0
  const l=state.lights[selected]
  $('settings').disabled=!l
  $('selected').textContent=l?'조명 '+(selected+1):'조명을 배치하세요'
@@ -133,6 +235,13 @@ function position(e){
 canvas.onpointerdown=e=>{
  const [x,y]=position(e)
  if(x<0||y<0||x>state.width||y>depth())return
+ if(mode==='room'){
+  if(draft.length>=3&&Math.hypot(x-draft[0][0],y-draft[0][1])*unit<10)return $('finish').click()
+  draft.push([x,y]);draw();return
+ }
+ if(['add','probe'].includes(mode)&&!visible(locate(x,y))){
+  $('hint').textContent='선택한 실 안을 클릭하세요. 영역이 없으면 실 그리기를 먼저 사용하세요.';return
+ }
  if(mode==='scale'){
   if(!start){start=[x,y];draw();return}
   const length=Math.hypot(x-start[0],y-start[1])
@@ -142,6 +251,7 @@ canvas.onpointerdown=e=>{
    snapshot()
    const scale=meters/length
    state.width*=scale
+   for(const r of state.rooms)r.points=r.points.map(p=>p.map(v=>v*scale))
    state.probe=state.probe.map(v=>v*scale)
    for(const l of state.lights){l.x*=scale;l.y*=scale}
   }
@@ -152,7 +262,7 @@ canvas.onpointerdown=e=>{
   snapshot();state.probe=[x,y]
  }else{
   const i=state.lights.findLastIndex(l=>Math.hypot(l.x-x,l.y-y)*unit<17)
-  if(i<0)return
+  if(i<0){choose(locate(x,y));return}
   selected=i;drag=e.pointerId;canvas.setPointerCapture(drag);snapshot()
  }
  sync()
@@ -160,16 +270,18 @@ canvas.onpointerdown=e=>{
 canvas.onpointermove=e=>{
  if(drag!==e.pointerId)return
  const [x,y]=position(e)
+ if(!visible(locate(x,y)))return
  Object.assign(state.lights[selected],{x:clamp(x,state.width),y:clamp(y,depth())})
  dirty=true;draw()
 }
 canvas.onlostpointercapture=()=>drag=null
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode))
-$('undo').onclick=()=>{if(historyList.length){[state,selected]=historyList.pop();start=null;sync()}}
+$('undo').onclick=()=>{if(draft.length){draft.pop();draw();return}if(historyList.length){[state,selected]=historyList.pop();start=null;sync()}}
 $('heat').onclick=()=>{heat=!heat;$('heat').textContent=heat?'히트맵 켜짐':'히트맵 꺼짐';draw()}
 $('copy').onclick=()=>{
  snapshot();const l=state.lights[selected]
- state.lights.push({...l,x:l.x+state.width*(l.x>state.width/2?-.05:.05)})
+ const x=l.x+state.width*(l.x>state.width/2?-.05:.05)
+ state.lights.push({...l,x:locate(x,l.y)===locate(l.x,l.y)?x:l.x})
  selected=state.lights.length-1;sync()
 }
 $('remove').onclick=()=>{snapshot();state.lights.splice(selected,1);selected=Math.min(selected,state.lights.length-1);sync()}
@@ -211,6 +323,8 @@ function pick(project){
    if(project){
     const data=JSON.parse(await f.text())
     next=data.state;src=data.source
+    next.rooms??=[];next.active=-1
+    if(!Array.isArray(next.rooms)||!next.rooms.every(r=>typeof r.name==='string'&&r.points.every(p=>p.length===2&&p.every(Number.isFinite))&&valid(r.points)))throw Error()
     const positive=n=>Number.isFinite(n)&&n>0
     if(data.version!==1||!positive(next.width)||!positive(next.ratio)||!positive(next.height)||!Number.isFinite(next.plane)||next.plane<0||next.plane>=next.height||!Array.isArray(next.probe)||next.probe.length!==2||!next.probe.every(Number.isFinite)||!['A','B','C'].every(k=>typeof next.groups[k]==='boolean')||!Array.isArray(next.lights)||!next.lights.every(l=>Number.isFinite(l.x)&&Number.isFinite(l.y)&&positive(l.flux)&&positive(l.angle)&&l.angle<180&&Number.isFinite(l.dim)&&['A','B','C'].includes(l.group)))throw Error()
    }else{
@@ -226,12 +340,12 @@ function pick(project){
     const width=Number(prompt('여백을 포함한 이미지 전체 가로 길이 (m). 나중에 축척 도구로 조정할 수 있어요.','10'))
     if(!Number.isFinite(width)||width<=0)return
     const ratio=img.height/img.width
-    next={...state,width,ratio,probe:[width/2,width*ratio/2],lights:[],groups:{A:true,B:true,C:true}}
+    next={...state,rooms:[],active:-1,width,ratio,probe:[width/2,width*ratio/2],lights:[],groups:{A:true,B:true,C:true}}
    }
    if(!confirm('현재 작업을 닫고 새 파일을 열까요?'))return
    image=img;source=src;state=next;historyList=[];selected=next.lights.length?0:-1
    $('title').textContent=f.name
-   dirty=true;setMode(selected<0?'add':'select');sync()
+   dirty=true;setMode(!state.rooms.length?'room':selected<0?'add':'select');sync()
   }catch{alert('PNG, JPG, WebP 평면도 또는 빛결 프로젝트 파일을 확인하세요.')}
  }
  file.click()

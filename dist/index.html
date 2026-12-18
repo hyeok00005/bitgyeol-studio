@@ -1,132 +1,678 @@
 <!doctype html>
 <html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>빛결 · 조명 스튜디오</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f3f4f5;color:#22272c;font:14px "Malgun Gothic",sans-serif;letter-spacing:-.4px}header,nav,.row,footer{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header{padding:16px 3%;background:white;border-bottom:1px solid #ddd}strong{font-size:23px;letter-spacing:-1px}strong span{color:#df622a}button,select,input{font:inherit;color:inherit;border:1px solid #d7dbde;border-radius:8px;background:white;padding:9px 12px;min-width:0}button{cursor:pointer;font-weight:600}button:hover{border-color:#e87943}button.active,.dark{background:#232a32;color:white;border-color:#232a32}.push{margin-left:auto}main{display:grid;grid-template-columns:minmax(0,1fr) 284px;min-height:calc(100vh - 75px)}article{padding:22px 3%;min-width:0}nav{margin-bottom:16px}aside{background:white;padding:22px;border-left:1px solid #ddd}h2{font-size:16px;margin:0 0 16px}label{display:flex;align-items:center;justify-content:space-between;margin:12px 0}input,select{width:108px}input[type=range],select{accent-color:#ea7134;width:100%}small,p,footer{color:#606b76;font-size:12px;line-height:1.7}hr{border:0;border-top:1px solid #e4e6ea;margin:23px 0}canvas{display:block;width:100%;height:clamp(380px,65vh,980px);background:#e6e9ec;border-radius:12px;touch-action:none;cursor:crosshair}footer{margin-top:14px}.scale{background:linear-gradient(90deg,#2545b2,#00adc2,#66d882,#ffdf46,#ff782f,#d72929);width:155px;height:9px;border-radius:9px}output{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}#hint{min-height:21px}#count{color:#ac491d;font-weight:bold}fieldset{border:0;margin:0;padding:0}fieldset:disabled{opacity:.45}button:disabled{opacity:.5} @media(max-width:800px){main{display:block}canvas{height:47vh}header{gap:5px}button{padding:8px}aside{border:0}header small{display:none}}
-body.start header,body.start main,body:not(.start) #landing{display:none}
-#landing{min-height:100svh;display:grid;place-items:center;padding:24px;background:#f7f7f5}
-#drop{width:min(100%,520px);padding:64px 18px;display:grid;justify-items:center;gap:15px;border:1.5px dashed #aeb4ba;border-radius:20px;background:white;cursor:pointer}
-#drop:hover,#drop.over{background:#fff9f4;border-color:#dc6225}
-#drop b{font-size:20px}#drop small{font-weight:400}
-#drop i{font-style:normal;color:#e46226;font-size:32px}
-#drop span{background:#232a32;color:white;padding:12px 26px;border-radius:9px;margin-top:10px}
-@media(min-width:801px){
- body:not(.start){height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
- main{min-height:0;grid-template-rows:minmax(0,1fr)}
- aside,article{min-height:0;overflow-y:auto;overscroll-behavior:contain}
- aside{scrollbar-gutter:stable;padding:18px 14px}
- article{display:flex;flex-direction:column;padding-block:14px}
- article>*{flex:none}
- article>.drawing{flex:1 0 200px}
- canvas{position:absolute;inset:0;height:100%}
- #hint{margin:6px 0}
+:root{
+ --bg:#f1f2f5;
+ --surface:rgba(255,255,255,.92);
+ --surface-solid:#ffffff;
+ --surface-soft:#f5f6f8;
+ --dark-glass:rgba(24,25,30,.78);
+ --dark-solid:#16181d;
+ --ink:#17191f;
+ --muted:#737987;
+ --line:rgba(23,25,31,.08);
+ --line-strong:rgba(23,25,31,.14);
+ --solar:#facc15;
+ --amber:#f59e0b;
+ --orange:#f97316;
+ --shadow-sm:0 4px 14px rgba(15,23,42,.05);
+ --shadow-md:0 14px 38px rgba(15,23,42,.08),0 2px 6px rgba(15,23,42,.04);
+ --shadow-lg:0 24px 60px rgba(15,23,42,.16);
 }
-@media(max-width:800px){aside{max-height:55dvh;overflow-y:auto;overscroll-behavior:contain}}
-</style>
-<body class="start"><section id="landing"><button id="drop"><i aria-hidden="true">↑</i><b>파일을 여기에 놓으세요</b><small>PDF · PNG · JPG · WebP · 빛결 JSON</small><span id="browse">파일 선택</span></button><button id="demo3">예제 실에서 3D 조명 체험하기 →</button></section>
-<header><strong><span>☀</span> 빛결</strong><small>조명 스튜디오</small>
-<button class="push" id="upload">PDF · 평면도 열기</button><button id="open">불러오기</button><button id="save" class="dark">프로젝트 저장</button></header>
-<input hidden type=file id="file">
-<main><article>
-<nav id="tools"><button data-mode="select" class="active">↖ 선택 · 이동</button><button data-mode="edit">경계 수정</button><button data-mode="room">⬡ 실 그리기</button><button data-mode="add">＋ 조명 배치</button><button data-mode="probe">⊕ 조도 측정</button><button data-mode="scale">↔ 축척</button><button id="undo">↶ 실행 취소</button><button class="push" id="export">PNG 내보내기</button></nav>
-<div class="row"><h2 id="title">예제 평면</h2><h2 class="push" id="count"></h2></div>
-<div class="row" style="margin-bottom:12px"><select id="room" aria-label="실 선택" style="width:170px"></select><button id="findRooms3" hidden>실 자동 인식</button><button id="view3">3D 조명 보기</button><button id="finish">영역 완성</button><button id="rename">이름 변경</button><button id="erase">영역 삭제</button><small id="guide"></small></div>
-<div class="drawing" style="position:relative"><span id="snapMark" hidden style="position:absolute;pointer-events:none;border:2px solid #ff5114;background:#fff5;box-shadow:0 0 0 2px white;width:13px;height:13px;transform:translate(-50%,-50%);z-index:1"></span><canvas id="plan" aria-label="평면도 조명 작업 영역"></canvas></div>
-<footer><button id="snap" class="active" aria-pressed="true" title="Alt를 누르면 일시 해제">코너 스냅</button><button id="fit" title="전체 도면 보기">전체 보기</button><b id="zoom"></b><small>Ctrl + 휠 확대·축소 · 휠 버튼 드래그 이동</small><button id="heat">히트맵 켜짐</button>0 <div class="scale"></div> 800+ lx <span class="push" id="size"></span></footer>
-<p id="hint"></p>
-</article>
-<aside><h2>조명 자동 배치</h2>
-<label for="autoKind">주 조명</label>
-<select id="autoKind"></select><button class="catalogBtn" id="pickAuto">종류별 조명 찾기 ›</button>
-<p>실 이름과 형태에 맞춰 주 조명과 보조등을 조합합니다. 목표가 없으면 용도별 초기값을 적용합니다. 수동 조명은 유지합니다.</p>
-<button class="dark" id="allLights">전체 실 배치</button> <button id="oneLight">선택 실</button>
-<p id="report" role="status"></p><button id="schedule">배치 좌표 CSV</button>
-<p>도면 좌측 상단 기준, 오른쪽 X · 아래쪽 Y. 현장 적용 전 천장 구조와 설비 간섭을 확인하세요.</p><hr><h2>실별 평균 직접 조도</h2><div id="stats"></div><p>지정한 실 안의 조명만 계산합니다. 실 경계는 빛을 차단하는 것으로 가정합니다.</p><hr><h2>실별 목표 조도</h2>
-<label for="goal"><span id="goalName" style="overflow-wrap:anywhere"></span><input id="goal" type="number" min="0" step="any" placeholder="미설정" aria-label="목표 조도 (lx)" style="flex-shrink:0"> lx</label>
-<small>목표 lx를 입력하고 Enter를 누르면 이 실의 자동 조명 수와 밝기가 조정됩니다.</small><br><small id="goalHelp" role="status"></small><hr><h2>측정점 직접 조도</h2><output id="lux"></output> lx
-<p id="detail"></p><hr>
-<h2 id="selected">조명 설정</h2>
-<fieldset id="settings">
-<select id="kind"><option>다운라이트</option><option>스포트라이트</option><option>광각등</option></select><button class="catalogBtn" id="pickOne">종류별 조명 찾기 ›</button><div class="spec" id="oneSpec"></div>
-<label>광속 (lm)<input type=number id="flux" min=1 max=100000></label>
-<label>빔 각도 (°)<input type=number id="angle" min=5 max=170></label>
-<label>회로<select id="group" style="width:108px"><option>A</option><option>B</option><option>C</option></select></label>
-<label>밝기<b id="percent"></b></label><input type=range id="dim" min=0 max=100>
-<button id="copy">복제</button> <button id="remove">삭제</button></fieldset>
-<hr><h2>회로별 점등</h2><div class="row" id="groups"></div>
-<hr><h2>공간 설정</h2>
-<label>천장고 (m)<input type=number id="height" step=".1" min=".2" max="50"></label>
-<label>측정면 (m)<input type=number id="plane" min="0" step=".1" max="49.9"></label>
-<p>수직 하향 등기구의 광속과 빔 각도로 추정한 직접광입니다. 실 내부 장애물, 반사광, 자연광은 계산에서 제외합니다.</p>
-</aside></main>
-<style>
-#picker{width:min(480px,95vw);border:none;border-radius:18px;padding:21px;color:#242830;box-shadow:0 18px 65px #14233138}
-#picker::backdrop{background:#15223166}
-#picker h2{font-size:19px;margin:5px 0 18px}
-#cats{display:grid;grid-template-columns:repeat(3,1fr);background:#f4f5f7;padding:5px;border-radius:14px}
-#picker button{font-size:13px;padding:9px 7px;border:0;border-radius:14px;background:#f4f5f7;color:#595e67}
-#picker button[aria-pressed=true]{background:#263746;color:white}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+ margin:0;
+ background:
+  radial-gradient(ellipse 92% 38% at 50% 106%,rgba(255,142,43,.48),rgba(255,193,77,.22) 44%,transparent 74%),
+  radial-gradient(circle at 86% 10%,rgba(255,255,255,.9),transparent 42%),
+  var(--bg);
+ color:var(--ink);
+ font:13.5px/1.5 "Pretendard Variable","Pretendard","Inter","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+ letter-spacing:-.02em;
+ -webkit-font-smoothing:antialiased;
+}
+body.start header,body.start main,body:not(.start) #landing{display:none}
+button,select,input{
+ font:inherit;
+ color:inherit;
+ border:1px solid var(--line);
+ border-radius:12px;
+ background:var(--surface-solid);
+ padding:8px 12px;
+ min-width:0;
+ transition:background .16s ease,border-color .16s ease,transform .12s ease,box-shadow .16s ease,color .16s ease;
+}
+button{cursor:pointer;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+button:hover:not(:disabled){border-color:rgba(249,115,22,.45);box-shadow:0 4px 12px rgba(15,23,42,.06)}
+button:active:not(:disabled){transform:translateY(1px)}
+button.active,.dark{background:var(--dark-solid);color:#fff;border-color:var(--dark-solid);box-shadow:0 6px 16px rgba(22,24,29,.2)}
+button.active:hover,.dark:hover{background:#262932;border-color:#262932}
+button:disabled,fieldset:disabled{opacity:.42;cursor:not-allowed}
+select,input[type=number]{background:var(--surface-soft);border-color:transparent;padding:8px 10px;border-radius:11px;font-weight:500}
+select:focus,input[type=number]:focus{outline:none;background:#fff;border-color:var(--orange);box-shadow:0 0 0 3px rgba(249,115,22,.14)}
+input[type=number]{width:92px;text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--orange);cursor:pointer;padding:0;border:0;background:transparent;height:20px}
+label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0;font-size:12.5px;color:#39404d;font-weight:500}
+small,p{color:var(--muted);font-size:12px;line-height:1.6;margin:6px 0}
+h2{font-size:13.5px;font-weight:700;letter-spacing:-.02em;margin:0 0 10px;color:var(--ink)}
+hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+fieldset{border:0;margin:0;padding:0}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.push{margin-left:auto}
+
+/* ===== LANDING SCREEN ===== */
+#landing{
+ min-height:100svh;
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ justify-content:center;
+ gap:18px;
+ padding:28px;
+ position:relative;
+}
+.brand-mark{
+ width:40px;height:40px;border-radius:13px;
+ background:linear-gradient(145deg,#fde047,#f59e0b);
+ color:#16181d;
+ display:grid;place-items:center;
+ font-weight:900;font-size:18px;
+ box-shadow:0 8px 20px rgba(245,158,11,.28);
+ flex:none;
+}
+#drop{
+ width:min(100%,500px);
+ padding:52px 32px 44px;
+ display:flex;flex-direction:column;align-items:center;gap:12px;
+ border:1.5px dashed rgba(23,25,31,.16);
+ border-radius:28px;
+ background:rgba(255,255,255,.88);
+ backdrop-filter:blur(22px);
+ box-shadow:var(--shadow-lg);
+ text-align:center;
+}
+#drop:hover,#drop.over{border-color:var(--orange);background:rgba(255,255,255,.97);transform:translateY(-2px)}
+#drop i{
+ font-style:normal;
+ width:56px;height:56px;border-radius:18px;
+ background:linear-gradient(145deg,#fde047,#f59e0b);
+ color:#16181d;font-size:24px;font-weight:700;
+ display:grid;place-items:center;
+ box-shadow:0 10px 24px rgba(245,158,11,.3);
+ margin-bottom:4px;
+}
+#drop b{font-size:22px;font-weight:500;letter-spacing:-.03em;color:var(--ink)}
+#drop small{font-size:12.5px;color:var(--muted);font-weight:400}
+#drop span{
+ background:var(--dark-solid);color:#fff;
+ padding:12px 28px;border-radius:14px;margin-top:10px;
+ font-weight:600;font-size:13.5px;
+ box-shadow:0 10px 24px rgba(22,24,29,.22);
+}
+#demo3{
+ background:var(--dark-glass);
+ backdrop-filter:blur(18px);
+ color:#fff;
+ border:1px solid rgba(255,255,255,.18);
+ border-radius:999px;
+ padding:11px 22px;
+ font-size:13px;font-weight:500;
+ box-shadow:0 12px 30px rgba(22,24,29,.18);
+}
+#demo3:hover{background:var(--dark-solid);border-color:rgba(250,204,21,.55)}
+
+/* ===== MAIN WORKSPACE SHELL (RON SPATIAL DASHBOARD) ===== */
+body:not(.start){
+ height:100dvh;
+ overflow:hidden;
+ position:relative;
+}
+header{
+ position:fixed;
+ top:16px;right:18px;left:340px;
+ z-index:20;
+ display:flex;align-items:flex-start;justify-content:space-between;gap:14px;
+ pointer-events:none;
+}
+header>*{pointer-events:auto}
+.stage-head{display:flex;flex-direction:column;gap:8px;min-width:0}
+.stage-title-row{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+#title{
+ margin:0;
+ font-size:26px;font-weight:400;letter-spacing:-.035em;
+ color:var(--ink);line-height:1.15;
+ text-shadow:0 1px 14px rgba(255,255,255,.9);
+}
+#count{
+ margin:0;
+ font-size:12px;font-weight:600;
+ color:#b45309;
+ background:rgba(254,243,199,.88);
+ backdrop-filter:blur(10px);
+ border:1px solid rgba(245,158,11,.28);
+ padding:4px 10px;border-radius:999px;
+}
+.room-bar{
+ display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+ background:rgba(255,255,255,.84);
+ backdrop-filter:blur(16px);
+ border:1px solid rgba(255,255,255,.9);
+ padding:5px 7px;border-radius:16px;
+ box-shadow:var(--shadow-sm);
+ width:fit-content;
+ max-width:100%;
+}
+.room-bar select{
+ width:152px;padding:6px 10px;border-radius:11px;
+ background:var(--surface-soft);font-size:12.5px;font-weight:600;
+}
+.room-bar button{
+ padding:6px 10px;font-size:12px;border-radius:10px;
+ background:transparent;border-color:transparent;color:#39404d;
+}
+.room-bar button:hover:not(:disabled){background:var(--surface-soft);box-shadow:none;border-color:transparent}
+#guide{font-size:11.5px;color:#b45309;padding:0 4px}
+.head-right{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+#view3{
+ width:146px;height:62px;
+ border-radius:18px;
+ border:1px solid rgba(255,255,255,.22);
+ background:
+  radial-gradient(circle at 75% 24%,rgba(251,191,36,.52),transparent 52%),
+  radial-gradient(circle at 22% 88%,rgba(249,115,22,.42),transparent 58%),
+  linear-gradient(145deg,#252831,#13151a);
+ color:#fff;
+ display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;
+ padding:10px 13px;gap:2px;
+ box-shadow:0 14px 32px rgba(15,23,42,.22);
+ position:relative;overflow:hidden;
+}
+#view3::before{
+ content:"";position:absolute;top:10px;right:12px;
+ width:8px;height:8px;border-radius:50%;
+ background:#facc15;box-shadow:0 0 12px #facc15;
+}
+#view3::after{
+ content:"INTERIOR 3D";font-size:9.5px;letter-spacing:.08em;
+ opacity:.72;font-weight:600;order:-1;
+}
+#view3:hover{transform:translateY(-2px);box-shadow:0 18px 36px rgba(15,23,42,.28);border-color:rgba(250,204,21,.55)}
+.file-actions{
+ display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;
+ background:rgba(255,255,255,.86);
+ backdrop-filter:blur(16px);
+ border:1px solid rgba(255,255,255,.92);
+ padding:5px;border-radius:16px;
+ box-shadow:var(--shadow-sm);
+}
+.file-actions button{padding:7px 11px;font-size:12px;border-radius:11px;border-color:transparent;background:transparent}
+.file-actions button:hover{background:var(--surface-soft);box-shadow:none}
+.file-actions button.dark{background:var(--dark-solid);color:#fff}
+.file-actions button.dark:hover{background:#272a34}
+#published{
+ background:#fef3c7;color:#92400e;border:1px solid #fcd34d;
+ padding:6px 11px;border-radius:11px;font-size:12px;font-weight:600;text-decoration:none;
+}
+
+/* ===== MAIN GRID: LEFT FLOATING WHITE CARD + RIGHT FULL CANVAS ===== */
+main{
+ display:grid;
+ grid-template-columns:308px minmax(0,1fr);
+ gap:16px;
+ height:100dvh;
+ padding:16px;
+}
+
+/* ===== LEFT FLOATING WHITE INSPECTOR CARD ===== */
+aside{
+ order:1;
+ background:var(--surface);
+ backdrop-filter:blur(22px);
+ border:1px solid rgba(255,255,255,.92);
+ border-radius:26px;
+ box-shadow:var(--shadow-md);
+ display:flex;flex-direction:column;
+ min-height:0;
+ overflow:hidden;
+ z-index:15;
+}
+.aside-top{
+ padding:16px 16px 12px;
+ border-bottom:1px solid var(--line);
+ display:flex;flex-direction:column;gap:12px;
+ flex:none;
+}
+.brand-row{display:flex;align-items:center;gap:10px}
+.brand-row strong{font-size:18px;font-weight:700;letter-spacing:-.03em;display:block;line-height:1.1}
+.brand-row small{display:block;margin:1px 0 0;font-size:11px;color:var(--muted)}
+.kpi-strip{
+ background:var(--surface-soft);
+ border-radius:16px;
+ padding:11px 13px;
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.kpi-num{display:flex;align-items:baseline;gap:4px}
+.kpi-num output{
+ font-size:28px;font-weight:300;letter-spacing:-.04em;
+ font-variant-numeric:tabular-nums;color:var(--ink);line-height:1;
+}
+.kpi-num span{font-size:12px;color:var(--muted);font-weight:600}
+.kpi-meta{text-align:right;font-size:11px;color:var(--muted);line-height:1.35}
+.kpi-bar{
+ height:5px;border-radius:999px;margin-top:8px;
+ background:linear-gradient(90deg,#fde047 0%,#fb923c 58%,#ea580c 100%);
+ opacity:.85;
+}
+.side-tabs{
+ display:grid;grid-template-columns:repeat(4,1fr);gap:5px;
+ background:var(--surface-soft);padding:4px;border-radius:15px;
+}
+.side-tabs button{
+ border:0;background:transparent;color:var(--muted);
+ padding:7px 4px;border-radius:11px;font-size:11.5px;font-weight:600;
+ box-shadow:none;
+}
+.side-tabs button:hover{color:var(--ink);background:rgba(255,255,255,.7);box-shadow:none}
+.side-tabs button.active{background:var(--dark-solid);color:#fff;box-shadow:0 4px 12px rgba(22,24,29,.22)}
+.aside-body{
+ flex:1 1 auto;min-height:0;
+ overflow-y:auto;overscroll-behavior:contain;
+ padding:14px 16px 18px;
+ scrollbar-width:thin;
+ scrollbar-color:rgba(23,25,31,.16) transparent;
+}
+.tab-pane{display:none}
+.tab-pane.active{display:block}
+.card{
+ background:var(--surface-soft);
+ border-radius:16px;
+ padding:13px;
+ margin-bottom:10px;
+ border:1px solid rgba(23,25,31,.04);
+}
+.card h2{font-size:12.5px;color:#474f5e;text-transform:none;margin:0 0 9px;display:flex;align-items:center;justify-content:space-between}
+.card select{width:100%;background:#fff;border:1px solid var(--line)}
+.card input[type=number]{background:#fff;border:1px solid var(--line)}
+.btn-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
+.btn-full{width:100%;margin-top:7px}
+.catalogBtn{
+ width:100%;margin-top:7px;font-size:12px;
+ background:#fff;border:1px solid var(--line);color:var(--ink);
+ justify-content:space-between;padding:8px 11px;border-radius:11px;
+}
+.catalogBtn:hover{border-color:var(--orange);color:#c2410c}
+#stats{display:grid;gap:6px}
+#stats button{
+ width:100%;justify-content:space-between;padding:9px 11px;
+ background:#fff;border:1px solid var(--line);border-radius:12px;
+ font-size:12.5px;font-weight:500;
+}
+#stats button.active{background:var(--dark-solid);color:#fff;border-color:var(--dark-solid)}
+#groups{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#groups button{padding:9px;border-radius:12px;background:#fff;border:1px solid var(--line)}
+#groups button.active{background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff;border-color:transparent;box-shadow:0 6px 14px rgba(249,115,22,.28)}
+#detail{font-size:11.5px;color:var(--muted);margin-top:4px}
+#report,#goalHelp{font-size:11.5px;color:#b45309;font-weight:500}
+.spec{font-size:11.5px;color:var(--muted);margin:6px 0;line-height:1.5}
+
+/* ===== RIGHT/CENTER CANVAS STAGE ===== */
+article{
+ order:2;
+ position:relative;
+ min-width:0;min-height:0;
+ padding-top:104px;
+ display:flex;flex-direction:column;
+ gap:10px;
+}
+.drawing{
+ position:relative;
+ flex:1 1 auto;
+ min-height:220px;
+ border-radius:24px;
+ overflow:hidden;
+ background:
+  radial-gradient(circle,rgba(23,25,31,.08) 1px,transparent 1px),
+  linear-gradient(180deg,rgba(255,255,255,.55) 0%,rgba(244,245,247,.32) 72%,rgba(255,158,68,.1) 100%);
+ background-size:22px 22px,100% 100%;
+ border:1px solid rgba(255,255,255,.78);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.8);
+}
+canvas#plan{
+ position:absolute;inset:0;width:100%;height:100%;
+ display:block;background:transparent;
+ touch-action:none;cursor:crosshair;
+}
+
+/* ===== FLOATING TOOL DOCK + DARK GLASS BOTTOM HUD ===== */
+.bottom-overlay{
+ flex:none;
+ z-index:16;
+ display:flex;flex-direction:column;align-items:center;gap:8px;
+}
+nav#tools{
+ display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center;
+ background:rgba(255,255,255,.9);
+ backdrop-filter:blur(20px);
+ border:1px solid rgba(255,255,255,.95);
+ padding:5px;border-radius:18px;
+ box-shadow:0 12px 32px rgba(15,23,42,.1);
+}
+nav#tools button{
+ border:0;background:transparent;color:#39404d;
+ padding:7px 12px;border-radius:13px;font-size:12px;font-weight:600;
+ box-shadow:none;
+}
+nav#tools button:hover{background:var(--surface-soft);color:var(--ink);box-shadow:none}
+nav#tools button.active{background:var(--dark-solid);color:#fff;box-shadow:0 6px 14px rgba(22,24,29,.22)}
+footer{
+ width:100%;
+ display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+ background:var(--dark-glass);
+ backdrop-filter:blur(24px);
+ border:1px solid rgba(255,255,255,.16);
+ color:rgba(255,255,255,.92);
+ padding:10px 14px;border-radius:20px;
+ box-shadow:0 16px 40px rgba(15,23,42,.22);
+ font-size:12px;
+}
+footer button{
+ background:rgba(255,255,255,.1);
+ border:1px solid rgba(255,255,255,.14);
+ color:#fff;padding:6px 11px;border-radius:11px;font-size:11.5px;
+}
+footer button:hover{background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.32);box-shadow:none}
+footer button.active{background:linear-gradient(135deg,#f59e0b,#f97316);border-color:transparent;color:#fff;box-shadow:0 4px 12px rgba(249,115,22,.35)}
+footer small{color:rgba(255,255,255,.62);margin:0;font-size:11.5px}
+footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
+.scale{
+ background:linear-gradient(90deg,#2545b2,#00adc2,#66d882,#ffdf46,#f44822,#b90c18);
+ width:112px;height:7px;border-radius:999px;
+ box-shadow:0 0 10px rgba(185,12,24,.35);
+}
+#hint{
+ margin:0;padding:0;min-height:0;
+ color:rgba(255,255,255,.76);font-size:11.5px;
+ max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+
+/* ===== CATALOG MODAL (#picker) ===== */
+#picker{
+ width:min(520px,94vw);
+ border:1px solid rgba(255,255,255,.9);
+ border-radius:26px;padding:24px;
+ background:rgba(255,255,255,.96);
+ backdrop-filter:blur(24px);
+ color:var(--ink);
+ box-shadow:var(--shadow-lg);
+}
+#picker::backdrop{background:rgba(15,23,42,.42);backdrop-filter:blur(6px)}
+#picker h2{font-size:19px;font-weight:600;margin:0 0 16px}
+#cats{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--surface-soft);padding:5px;border-radius:16px}
+#picker button{font-size:12.5px;padding:9px 8px;border:0;border-radius:12px;background:var(--surface-soft);color:#525866;box-shadow:none}
+#picker button[aria-pressed=true]{background:var(--dark-solid);color:#fff}
 #filters{display:grid;gap:7px;margin:12px 0}
 #filters div{display:flex;flex-wrap:wrap;gap:5px}
-#models{max-height:40vh;overflow:auto}
-#models button{width:100%;display:flex;align-items:center;gap:12px;background:white;text-align:left;border-radius:9px;border-bottom:1px solid #eee;padding:12px;color:#242830}
-#models button:hover,#models button[aria-pressed=true]{background:#fff2e7;color:#843e09}
-#models small{display:block;margin-top:5px;font-size:12px;color:#555f69}
-#picker p,.spec{font-size:12px;color:#626974;line-height:1.55}
-.catalogBtn{width:100%;margin-top:7px;font-weight:600}
+#models{max-height:42vh;overflow:auto;display:grid;gap:6px;margin-top:8px}
+#models button{
+ width:100%;display:flex;align-items:center;justify-content:flex-start;gap:12px;
+ background:#fff;text-align:left;border-radius:14px;border:1px solid var(--line);
+ padding:12px 14px;color:var(--ink);
+}
+#models button:hover,#models button[aria-pressed=true]{background:#fff7ed;border-color:#fdba74;color:#9a3412}
+#models small{display:block;margin-top:3px;font-size:11.5px;color:var(--muted)}
+#picker p{font-size:12px;color:var(--muted);line-height:1.55}
+
+/* ===== 3D LIGHTING MODAL (#sim) ===== */
+#sim{
+ width:min(1380px,96vw);height:min(870px,94dvh);
+ max-width:none;max-height:none;padding:0;
+ border:1px solid rgba(255,255,255,.16);
+ border-radius:26px;background:#f4f5f7;color:var(--ink);
+ overflow:hidden;box-shadow:0 32px 80px rgba(0,0,0,.45);
+}
+#sim::backdrop{background:rgba(10,12,18,.78);backdrop-filter:blur(8px)}
+#sim[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+#sim .bar{
+ display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+ padding:14px 20px;background:rgba(255,255,255,.95);
+ border-bottom:1px solid var(--line);
+}
+#sim .bar b{font-size:17px;font-weight:600;letter-spacing:-.02em}
+#sim .bar select{width:min(190px,42vw)}
+#sim .workspace{display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:0}
+#sim .stage{background:#121419;color:#fff;position:relative;overflow:hidden;min-height:0}
+#sim canvas{position:static;display:block;height:auto;border-radius:0}
+#sim #scene{position:absolute;width:100%;height:100%;cursor:grab;background:#121419}
+#sim #scene:active{cursor:grabbing}
+#sim .topline,#sim .bottomline{
+ position:absolute;left:0;right:0;
+ display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+ padding:16px 18px;pointer-events:none;
+ text-shadow:0 1px 8px rgba(0,0,0,.7);
+}
+#sim .topline{top:0;background:linear-gradient(rgba(12,14,18,.68),transparent)}
+#sim .bottomline{bottom:0;background:linear-gradient(transparent,rgba(12,14,18,.78));font-size:12px}
+#sim .stage button{
+ pointer-events:auto;
+ background:rgba(24,26,32,.78);backdrop-filter:blur(12px);
+ border:1px solid rgba(255,255,255,.22);color:#fff;
+ font-size:12px;border-radius:999px;padding:7px 13px;
+}
+#sim .stage button:hover{background:rgba(249,115,22,.88);border-color:transparent}
+#sim .side{padding:18px;overflow:auto;background:#fff;border-left:1px solid var(--line)}
+#sim .side h2{margin:0 0 10px;font-size:14px}
+#sim .side label{font-size:12.5px}
+#sim #map3{width:100%;height:176px;background:var(--surface-soft);border:1px solid var(--line);border-radius:14px}
+#sim .side button{padding:7px 10px;font-size:12px;border-radius:10px}
+#sim .side hr{margin:16px 0}
+#sim .side .row{gap:5px}
+#sim #lampList{display:grid;gap:6px;margin:10px 0}
+#sim #lampList button{
+ text-align:left;display:grid;grid-template-columns:28px 1fr;gap:2px 8px;align-items:center;
+ justify-content:stretch;padding:9px 10px;border-radius:12px;background:var(--surface-soft);border-color:transparent;
+}
+#sim #lampList i{
+ grid-row:1/3;border-radius:9px;padding:5px 0;
+ background:#fff;color:var(--ink);text-align:center;font-style:normal;font-weight:700;font-size:12px;
+}
+#sim #lampList button.active{background:#fff7ed;color:#9a3412;border-color:#fdba74}
+#sim #lampList button.active i{background:var(--orange);color:#fff}
+#sim #lampList small{font-weight:400;font-size:11px;color:var(--muted)}
+#sim #mapInfo{margin:7px 0}
+#sim #structure{font-size:12px;color:#b45309}
+#sim #markers{position:absolute;inset:0;pointer-events:none}
+#sim #markers button{position:absolute;transform:translate(-50%,-50%);padding:4px 8px;background:rgba(24,26,32,.86);min-width:26px}
+#sim #markers button.active{background:var(--orange)}
+
+/* ===== RESPONSIVE MOBILE ===== */
+@media(max-width:960px){
+ body:not(.start){height:auto;overflow:auto}
+ header{position:static;padding:12px 12px 0;flex-direction:column;align-items:stretch}
+ .head-right{flex-direction:row;align-items:center;justify-content:space-between}
+ #view3{width:auto;height:40px;flex-direction:row;align-items:center;gap:8px;padding:8px 14px;border-radius:12px}
+ #view3::before,#view3::after{display:none}
+ main{display:flex;flex-direction:column;height:auto;padding:12px;gap:12px}
+ article{order:1;min-height:56vh;padding-top:0}
+ .drawing{min-height:52vh}
+ aside{order:2;border-radius:22px}
+ .bottom-overlay{position:static;margin-top:10px}
+ #hint{max-width:100%;white-space:normal}
+ #sim[open]{display:block;overflow:auto}
+ #sim .workspace{display:block}
+ #sim .stage{height:48dvh;min-height:310px}
+ #sim .side{overflow:visible}
+}
 </style>
+<body class="start">
+<section id="landing">
+ <button id="drop">
+  <i aria-hidden="true">☀</i>
+  <b>빛결 · 평면도 조명 스튜디오</b>
+  <small>PDF · PNG · JPG · WebP · 빛결 JSON 도면을 여기에 놓으세요</small>
+  <span id="browse">평면도 파일 선택</span>
+ </button>
+ <button id="demo3">예제 실에서 3D 조명 체험하기 →</button>
+</section>
+
+<header>
+ <div class="stage-head">
+  <div class="stage-title-row">
+   <h2 id="title">예제 평면</h2>
+   <h2 id="count"></h2>
+  </div>
+  <div class="room-bar">
+   <select id="room" aria-label="실 선택"></select>
+   <button id="findRooms3" hidden>실 자동 인식</button>
+   <button id="finish">영역 완성</button>
+   <button id="rename">이름 변경</button>
+   <button id="erase">삭제</button>
+   <small id="guide"></small>
+  </div>
+ </div>
+ <div class="head-right">
+  <button id="view3">3D 조명 보기</button>
+  <div class="file-actions">
+   <button id="upload">PDF · 도면 열기</button>
+   <button id="open">불러오기</button>
+   <button id="export">PNG</button>
+   <button id="save" class="dark">저장</button>
+  </div>
+ </div>
+</header>
+<input hidden type=file id="file">
+
+<main>
+ <aside>
+  <div class="aside-top">
+   <div class="brand-row">
+    <div class="brand-mark" aria-hidden="true">☀</div>
+    <div>
+     <strong>빛결</strong>
+     <small>Lighting Spatial Studio</small>
+    </div>
+   </div>
+   <div class="kpi-strip">
+    <div>
+     <div class="kpi-num"><output id="lux">0</output><span>lx</span></div>
+     <div class="kpi-bar"></div>
+    </div>
+    <div class="kpi-meta">측정점 직접 조도<br><span id="detail">도면 클릭 시 측정</span></div>
+   </div>
+   <div class="side-tabs" role="tablist" aria-label="작업 패널 전환">
+    <button type="button" role="tab" data-tab="auto" class="active" aria-selected="true">자동배치</button>
+    <button type="button" role="tab" data-tab="rooms" aria-selected="false">조도·실</button>
+    <button type="button" role="tab" data-tab="fixture" aria-selected="false">조명</button>
+    <button type="button" role="tab" data-tab="space" aria-selected="false">회로·공간</button>
+   </div>
+  </div>
+
+  <div class="aside-body">
+   <div class="tab-pane active" data-pane="auto">
+    <div class="card">
+     <h2>조명 자동 배치</h2>
+     <label for="autoKind" style="margin-top:4px">주 조명</label>
+     <select id="autoKind"></select>
+     <button class="catalogBtn" id="pickAuto"><span>종류별 조명 찾기</span><span>›</span></button>
+     <p>실 이름과 형태에 맞춰 주 조명과 보조등을 조합합니다. 수동 조명은 유지합니다.</p>
+     <div class="btn-grid">
+      <button class="dark" id="allLights">전체 실 배치</button>
+      <button id="oneLight">선택 실</button>
+     </div>
+     <p id="report" role="status"></p>
+     <button id="schedule" class="btn-full">배치 좌표 CSV 내보내기</button>
+     <p>좌측 상단 기준(오른쪽 X · 아래쪽 Y). 천장 구조와 설비 간섭을 확인하세요.</p>
+    </div>
+   </div>
+
+   <div class="tab-pane" data-pane="rooms">
+    <div class="card">
+     <h2>실별 목표 조도</h2>
+     <label for="goal">
+      <span id="goalName" style="overflow-wrap:anywhere"></span>
+      <span style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0"><input id="goal" type="number" min="0" step="any" placeholder="미설정" aria-label="목표 조도 (lx)"> lx</span>
+     </label>
+     <small>목표 lx 입력 후 Enter를 누르면 자동 조명 수와 밝기가 조정됩니다.</small>
+     <div id="goalHelp" role="status"></div>
+    </div>
+    <div class="card">
+     <h2>실별 평균 직접 조도</h2>
+     <div id="stats"></div>
+     <p>지정한 실 안의 조명만 계산하며, 실 경계는 빛을 차단하는 것으로 가정합니다.</p>
+    </div>
+   </div>
+
+   <div class="tab-pane" data-pane="fixture">
+    <div class="card">
+     <h2 id="selected">조명 설정</h2>
+     <fieldset id="settings">
+      <select id="kind"><option>다운라이트</option><option>스포트라이트</option><option>광각등</option></select>
+      <button class="catalogBtn" id="pickOne"><span>종류별 조명 찾기</span><span>›</span></button>
+      <div class="spec" id="oneSpec"></div>
+      <label>광속 (lm)<input type=number id="flux" min=1 max=100000></label>
+      <label>빔 각도 (°)<input type=number id="angle" min=5 max=170></label>
+      <label>회로<select id="group" style="width:92px"><option>A</option><option>B</option><option>C</option></select></label>
+      <label>밝기<b id="percent"></b></label>
+      <input type=range id="dim" min=0 max=100>
+      <div class="btn-grid">
+       <button id="copy">복제</button>
+       <button id="remove">삭제</button>
+      </div>
+     </fieldset>
+    </div>
+   </div>
+
+   <div class="tab-pane" data-pane="space">
+    <div class="card">
+     <h2>회로별 점등</h2>
+     <div id="groups"></div>
+    </div>
+    <div class="card">
+     <h2>공간 설정</h2>
+     <label>천장고 (m)<input type=number id="height" step=".1" min=".2" max="50"></label>
+     <label>측정면 (m)<input type=number id="plane" min="0" step=".1" max="49.9"></label>
+     <p>수직 하향 등기구의 광속과 빔 각도로 추정한 직접광입니다. 장애물·반사광·자연광은 제외됩니다.</p>
+    </div>
+   </div>
+  </div>
+ </aside>
+
+ <article>
+  <div class="drawing">
+   <span id="snapMark" hidden style="position:absolute;pointer-events:none;border:2px solid #f97316;background:#fff5;box-shadow:0 0 0 2px white;width:13px;height:13px;transform:translate(-50%,-50%);z-index:1;border-radius:3px"></span>
+   <canvas id="plan" aria-label="평면도 조명 작업 영역"></canvas>
+  </div>
+  <div class="bottom-overlay">
+   <nav id="tools">
+    <button data-mode="select" class="active">↖ 선택</button>
+    <button data-mode="edit">경계 수정</button>
+    <button data-mode="room">⬡ 실 그리기</button>
+    <button data-mode="add">＋ 조명</button>
+    <button data-mode="probe">⊕ 조도 측정</button>
+    <button data-mode="scale">↔ 축척</button>
+    <button id="undo">↶ 취소</button>
+   </nav>
+   <footer>
+    <button id="snap" class="active" aria-pressed="true" title="Alt를 누르면 일시 해제">코너 스냅</button>
+    <button id="fit" title="전체 도면 보기">전체 보기</button>
+    <b id="zoom"></b>
+    <button id="heat">히트맵 켜짐</button>
+    <span style="display:inline-flex;align-items:center;gap:6px;font-size:11px;opacity:.85">0 <span class="scale"></span> 800+ lx</span>
+    <span id="size" style="opacity:.7;font-variant-numeric:tabular-nums"></span>
+    <p id="hint" class="push"></p>
+   </footer>
+  </div>
+ </article>
+</main>
+
 <dialog id="picker" aria-labelledby="pickTitle"><button id="closePick" style="float:right">닫기</button><h2 id="pickTitle">조명 선택</h2>
 <div id="cats"></div><div id="filters"></div>
 <p>첨부 목록 8종의 W·lm을 적용했습니다. 빔 각도는 추정값이며 예시 모델은 모든 값이 가정입니다. 모든 등은 천장에서 아래로 비추는 점광원으로 근사합니다.</p>
 <div id="models"></div></dialog>
-<style>
-#view3{background:#a74014;color:#fff;border-color:#a74014}
-#landing{align-content:center;gap:16px}
-#demo3{border:0;background:none;color:#944017;text-decoration:underline;text-underline-offset:4px}
-#sim{width:min(1390px,98vw);height:min(880px,96dvh);max-width:none;max-height:none;padding:0;border:0;border-radius:18px;background:#f7f7f5;color:#263039;overflow:auto}
-#sim::backdrop{background:#10161de0}
-#sim[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
-#sim .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:13px 18px;background:white;border-bottom:1px solid #ddd}
-#sim .bar b{font-size:17px}
-#sim .bar select{width:min(180px,42vw)}
-#sim .workspace{display:grid;grid-template-columns:minmax(0,1fr) 308px;min-height:0}
-#sim .stage{background:#181a1e;color:white;position:relative;overflow:hidden;min-height:0}
-#sim canvas{position:static;display:block;height:auto;border-radius:0}
-#sim #scene{position:absolute;width:100%;height:100%;cursor:grab;background:#17171a}
-#sim #scene:active{cursor:grabbing}
-#sim .topline,#sim .bottomline{position:absolute;left:0;right:0;display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:18px;pointer-events:none;text-shadow:0 1px 6px #111}
-#sim .topline{top:0;background:linear-gradient(#10111296,transparent)}
-#sim .bottomline{bottom:0;background:linear-gradient(transparent,#131315b3);font-size:12px}
-#sim .stage button{pointer-events:auto;background:#191d21bb;border:1px solid #ffffff44;color:white;font-size:12px;border-radius:30px}
-#sim .stage button:hover{background:#30343b}
-#sim .side{padding:16px;overflow:auto;background:white}
-#sim .side h2{margin:0 0 10px;font-size:15px}
-#sim .side label{font-size:13px}
-#sim #map3{width:100%;height:176px;background:#f3f3f1;border:1px solid #e5e5e3;border-radius:10px}
-#sim .side button{padding:7px 10px;font-size:12px}
-#sim .side hr{margin:16px 0}
-#sim .side .row{gap:5px}
-#sim #lampList{display:grid;gap:5px;margin:10px 0}
-#sim #lampList button{text-align:left;display:grid;grid-template-columns:26px 1fr;gap:2px 5px;align-items:center}
-#sim #lampList i{grid-row:1/3;border-radius:50%;padding:5px 0;background:#e8e8e8;color:#333;text-align:center;font-style:normal}
-#sim #lampList button.active{background:#fff3e7;color:#783009;border-color:#eb925d}
-#sim #lampList button.active i{background:#be4e13;color:white}
-#sim #lampList small{font-weight:400;font-size:11px}
-#sim #mapInfo{margin:7px 0}
-#sim #structure{font-size:12px;color:#985123}
-#sim #markers{position:absolute;inset:0;pointer-events:none}
-#sim #markers button{position:absolute;transform:translate(-50%,-50%);padding:4px 7px;background:#1e2229df;min-width:26px}
-#sim #markers button.active{background:#c54c14}
-@media(max-width:800px){
- #sim[open]{display:block}
- #sim .workspace{display:block}
- #sim .stage{height:48dvh;min-height:310px}
- #sim .bar{padding:9px;gap:6px}
- #sim .bar b{font-size:14px}
- #sim .side{overflow:visible}
- #sim .topline,#sim .bottomline{padding:10px}
-}
-</style>
+
 <dialog id="sim" aria-label="3D 조명 시뮬레이션">
 <div class="bar"><b>3D 조명 미리보기</b><select id="room3" aria-label="미리 볼 실"></select><button id="snap3">이미지 저장</button><button class="push" id="cancel3">닫기</button><button id="apply3" class="dark">구조·천장고 적용</button></div>
 <div class="workspace"><div class="stage">
@@ -296,7 +842,7 @@ function prepare(lights=state.lights){
   }
  })
 }
-const colors=[[37,69,178],[0,173,194],[102,216,130],[255,223,70],[255,120,47],[215,41,41]]
+const colors=[[37,69,178],[0,173,194],[102,216,130],[255,223,70],[244,72,34],[185,12,24]]
 function inside(points,x,y){
  let result=false
  for(let i=0,j=points.length-1;i<points.length;j=i++){
@@ -333,7 +879,7 @@ function rebuild(fn){
    if(inside(points,x,y)){total+=sum;count++}
    const t=Math.min(4.99999,sum/160),k=Math.floor(t)
    for(let c=0;c<3;c++)data.data[4*i+c]=colors[k][c]+(colors[k+1][c]-colors[k][c])*(t-k)
-   data.data[4*i+3]=166
+   data.data[4*i+3]=Math.round(166+Math.max(0,t-3)*28)
   }
   pen.putImageData(data,0,0)
   layers.push({tile,x0,y0,w,h,average:count?total/count:0})
@@ -1590,4 +2136,20 @@ let checking=false,knownRevision=location.href.match(/blob\/([a-f0-9]{40})\//)?.
 window.addEventListener('focus',checkRevision)
 document.addEventListener('visibilitychange',checkRevision)
 checkRevision()
+;(function initSpatialUI(){
+ const tabs=document.querySelectorAll('.side-tabs [data-tab]')
+ const panes=document.querySelectorAll('.aside-body [data-pane]')
+ tabs.forEach(tab=>{
+  tab.addEventListener('click',()=>{
+   const id=tab.dataset.tab
+   tabs.forEach(t=>{const on=t.dataset.tab===id;t.classList.toggle('active',on);t.setAttribute('aria-selected',String(on))})
+   panes.forEach(p=>p.classList.toggle('active',p.dataset.pane===id))
+  })
+ })
+ const heatBtn=$('heat')
+ if(heatBtn){
+  heatBtn.classList.add('active')
+  heatBtn.addEventListener('click',()=>heatBtn.classList.toggle('active',heatBtn.textContent.includes('켜짐')))
+ }
+})()
 </script></html>

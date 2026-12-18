@@ -695,7 +695,7 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
 <h2>공간과 시점</h2>
 <label>천장고 (m) <input type="number" min="0.2" max="50" step="0.1" id="height3"></label>
 <canvas id="map3" width="540" height="352" aria-label="시점 이동 및 벽과 기둥 편집"></canvas>
-<p id="mapInfo"></p><div class="row"><button id="walk3" class="active">이동</button><button id="add3">구조 그리기</button><button id="delete3">제거</button><button id="scan3">재인식</button></div>
+<p id="mapInfo"></p><div class="row"><button id="walk3" class="active">이동</button><button id="add3">구조 그리기</button><button id="delete3">제거</button><button id="scan3">해치 벽 재인식</button></div>
 <p id="structure"></p>
 <hr><h2>조명 분위기</h2>
 <label>색온도 <select id="temp3" style="width:154px"><option value="2700">2700 K · 따뜻함</option><option value="3500" selected>3500 K · 온백색</option><option value="4500">4500 K · 중성</option><option value="6500">6500 K · 주광색</option></select></label>
@@ -704,7 +704,7 @@ footer b{font-variant-numeric:tabular-nums;font-weight:600;color:#fde047}
 <hr><div class="row"><b>조명별 확인</b><button class="push" id="showAll3">전체 보기</button></div>
 <p>목록에서 번호를 누르면 해당 조명만 켜서 비교합니다. 꺼진 회로는 유지됩니다.</p>
 <div id="lampList"></div>
-<p>도면의 실 경계와 내부 채움·빗금으로 추정한 구조입니다. 실제 벽과 기둥인지 확인하세요. 천장고는 모든 실에 적용됩니다.</p>
+<p>실 경계 안에서 긴 채움·빗금 벽을 찾습니다. 빠진 벽과 기둥은 구조 그리기로 추가하세요. 천장고는 모든 실에 적용됩니다.</p>
 <p>수직 하향광과 간략한 반사광을 적용한 분위기 예시입니다. 자연광·가구·실제 마감은 제외합니다. 색온도와 점등 비교는 미리보기 전용이며 적용한 구조는 평면 조도와 다음 자동 배치에 반영됩니다.</p>
 </div></div></dialog>
 
@@ -1893,23 +1893,49 @@ function detect(){
   const short=Math.min(b.w,b.h),long=Math.max(b.w,b.h)
   if(short<.075||short>.95||long<.2||short*long<.042||(!column(b)&&long<.72))continue
   if(!inside(room.points,b.x+b.w/2,b.y+b.h/2))continue
-  let inner=0,hits=0,edge=0,edgeHits=0
-  const rim=Math.max(1,Math.round(Math.min(rw,rh)*.12))
-  for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
-   const ink=bits[y*W+x]
-   if(Math.min(x-left,right-x,y-top,bottom-y)<rim){edge++;edgeHits+=ink}
-   else{inner++;hits+=ink}
-  }
-  // Closed hatched outlines, dense solid fills and long double-line walls.
-  if(!(count/(rw*rh)>.62||edgeHits/edge>.25&&hits/inner>.065||!column(b)&&long/short>4&&edgeHits/edge>.42))continue
-  if(count/(rw*rh)<.62){
-   let runs=0
-   for(let j=1;j<=5;j++){
-    const y=top+Math.floor(rh*j/6),x=left+Math.floor(rw*j/6)
-    for(let i=left+rim;i<right-rim;i++)if(bits[y*W+i]&&!bits[y*W+i-1])runs++
-    for(let i=top+rim;i<bottom-rim;i++)if(bits[i*W+x]&&!bits[(i-1)*W+x])runs++
+  // Require a solid core or repeated diagonal strokes inside a closed outline.
+  const thickness=Math.min(rw,rh)
+  if(column(b)||long/short<2.5||thickness<5||short<.10)continue
+  const margin=Math.max(1,Math.round(thickness*.18))
+  let core=0,ink=0,forward=0,backward=0,pairs=0
+  for(let y=top+margin;y<=bottom-margin;y++){
+   for(let x=left+margin;x<=right-margin;x++){
+    core++
+    const i=y*W+x
+    if(!bits[i])continue
+    ink++
+    if(x<right-margin&&y<bottom-margin){
+     forward+=bits[i+W+1]
+     backward+=bits[i+W-1]
+     pairs++
+    }
    }
-   if(runs<8&&column(b))continue
+  }
+  const density=ink/Math.max(1,core)
+  const solid=density>.83&&count/(rw*rh)>.66
+  if(!solid){
+   if(density<.09||density>.72||Math.abs(forward-backward)<pairs*.16)continue
+   const horizontal=rw>=rh
+   const length=horizontal?rw:rh
+   function sample(u,v){
+    return horizontal?bits[(top+v)*W+left+u]:bits[(top+u)*W+left+v]
+   }
+   function covered(side){
+    let hits=0
+    for(let u=0;u<length;u++){
+     for(let v=0;v<margin;v++)if(sample(u,side?thickness-1-v:v)){hits++;break}
+    }
+    return hits/length>.82
+   }
+   if(!covered(false)||!covered(true))continue
+   let repeated=0
+   for(const fraction of [.3,.5,.7]){
+    const v=Math.floor(thickness*fraction)
+    let runs=0
+    for(let u=margin;u<length-margin;u++)if(sample(u,v)&&!sample(u-1,v))runs++
+    if(runs>=3)repeated++
+   }
+   if(repeated<2)continue
   }
   result.push(b)
  }

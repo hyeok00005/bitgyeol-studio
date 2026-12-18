@@ -36,12 +36,9 @@ body.start header,body.start main,body:not(.start) #landing{display:none}
 <p id="hint"></p>
 </article>
 <aside><h2>조명 자동 배치</h2>
-<label for="autoKind">조명 종류</label>
-<select id="autoKind"><option value="65">다운라이트 · 65°</option><option value="30">스포트라이트 · 30°</option><option value="110">광각등 · 110°</option></select><button class="catalogBtn" id="pickAuto">종류별 조명 찾기 ›</button><div class="spec" id="autoSpec"></div>
-<label>빔 각도 (°)<input type="number" id="autoAngle" min="5" max="170" value="65"></label>
-<label>미설정 실 목표 (lx)<input id="fallback" type="number" min="1" max="5000" value="300"></label>
-<label>등기구 광속 (lm)<input id="autoFlux" type="number" min="100" max="100000" value="3000"></label>
-<p>벽에서 0.3 m 이상 · 수동 조명 유지</p>
+<label for="autoKind">주 조명</label>
+<select id="autoKind"></select><button class="catalogBtn" id="pickAuto">종류별 조명 찾기 ›</button>
+<p>실 이름과 형태에 맞춰 주 조명과 보조등을 조합합니다. 목표가 없으면 용도별 초기값을 적용합니다. 수동 조명은 유지합니다.</p>
 <button class="dark" id="allLights">전체 실 배치</button> <button id="oneLight">선택 실</button>
 <p id="report" role="status"></p><button id="schedule">배치 좌표 CSV</button>
 <p>도면 좌측 상단 기준, 오른쪽 X · 아래쪽 Y. 현장 적용 전 천장 구조와 설비 간섭을 확인하세요.</p><hr><h2>실별 평균 직접 조도</h2><div id="stats"></div><p>지정한 실 안의 조명만 계산합니다. 실 경계는 빛을 차단하는 것으로 가정합니다.</p><hr><h2>실별 목표 조도</h2>
@@ -119,7 +116,7 @@ const defaults=['다운라이트','스포트라이트','광각등']
 const angles=[65,30,110],powers=[1200,800,3000]
 for(const id of ['kind','autoKind']){
  const el=$(id)
- el.replaceChildren(...defaults.map(k=>new Option(k,k)))
+ el.replaceChildren(...(id==="autoKind"?[new Option("실별 자동 추천","")]:[]),...defaults.map(k=>new Option(k,k)))
  for(const category of new Set(products.map(p=>p.category))){
   const group=document.createElement('optgroup')
   group.label=category
@@ -129,19 +126,13 @@ for(const id of ['kind','autoKind']){
  }
 }
 function spec(id){
- const auto=id==='autoKind',p=byName.get($(id).value)
- const lm=$(auto?'autoFlux':'flux').valueAsNumber,deg=$(auto?'autoAngle':'angle').valueAsNumber
- $(auto?'autoSpec':'oneSpec').textContent=p?[p.category,p.style,p.size,p.w+' W',p.lm+' lm',p.example?'예시':'빔각 추정',lm!==p.lm||deg!==p.beam?'설정 변경됨':''].filter(Boolean).join(' · '):''
+ const p=byName.get($(id).value)
+ $('oneSpec').textContent=p?[p.category,p.style,p.size,p.w+' W',p.lm+' lm',p.example?'예시':'빔각 추정',$('flux').valueAsNumber!==p.lm||$('angle').valueAsNumber!==p.beam?'설정 변경됨':''].filter(Boolean).join(' · '):''
 }
 function preset(kind){
  const p=byName.get(kind),i=defaults.indexOf(kind)
  return {flux:p?.lm??powers[i],angle:p?.beam??angles[i]}
 }
-$('autoKind').onchange=()=>{
- const v=preset($('autoKind').value)
- $('autoFlux').value=v.flux;$('autoAngle').value=v.angle;spec('autoKind')
-}
-for(const id of ['autoFlux','autoAngle'])$(id).oninput=()=>spec('autoKind')
 let pickId,category,style,size
 function choices(box,values,value,change){
  box.replaceChildren()
@@ -166,7 +157,7 @@ function renderList(){
   b.setAttribute('aria-pressed',$(pickId).value===p.name)
   const half=Math.min(19,4+p.beam/8)
   b.innerHTML='<svg width="44" height="40" viewBox="0 0 44 40" aria-hidden="true"><path fill="#ffdc99" d="M18 11H26L'+(22+half)+' 36H'+(22-half)+'Z"/><rect x="10" y="4" width="24" height="9" rx="4" fill="#354652"/><rect x="14" y="11" width="16" height="3" rx="1" fill="#f6aa41"/></svg><span><b>'+p.name+(p.example?' · 예시':'')+'</b><small>'+[p.w+' W',p.lm+' lm',p.beam+'°',p.size].filter(Boolean).join('　')+'</small></span>'
-  b.onclick=()=>{$(pickId).value=p.name;$(pickId).onchange();$('picker').close()}
+  b.onclick=()=>{$(pickId).value=p.name;$(pickId).onchange?.();$('picker').close()}
   list.append(b)
  }
  list.scrollTop=0
@@ -222,9 +213,9 @@ function setMode(value){
  $('hint').textContent={edit:'실을 클릭하고 꼭짓점을 드래그하세요. 변을 클릭하면 점 추가, 점을 우클릭하면 삭제합니다.',room:'첫 점을 다시 눌러도 닫힙니다. 실행 취소로 마지막 꼭짓점을 지울 수 있어요.',select:'조명을 선택하고 드래그하세요. 원 안의 숫자는 조명 번호입니다.',add:'도면을 클릭해 선택한 조명과 같은 사양으로 배치하세요.',probe:'도면에서 조도를 확인할 지점을 클릭하세요.',scale:'실제 길이를 아는 선분의 양 끝을 차례로 클릭하세요.'}[mode]
  draw()
 }
-function prepare(){
+function prepare(lights=state.lights){
  const h=state.height-state.plane
- return state.lights.map(l=>{
+ return lights.map(l=>{
   const n=-Math.LN2/Math.log(Math.cos(l.angle*Math.PI/360))
   const intensity=state.groups[l.group]?l.flux*l.dim/100*(n+1)/(2*Math.PI):0
   return (x,y)=>{
@@ -279,6 +270,14 @@ function rebuild(fn){
   button.textContent=name+' · '+lamps.length+'등 · '+(count?Math.round(total/count)+' lx':'—')
   const target=state.rooms[index].targetLux
   if(target!=null)button.textContent+=' · 목표 '+target+' lx'
+  const mix=new Map()
+  state.lights.forEach((l,j)=>{if(l.auto&&owners[j]===index)mix.set(l.kind,(mix.get(l.kind)||0)+1)})
+  if(mix.size){
+   const info=document.createElement('small')
+   info.style.cssText='display:block;margin-top:5px;line-height:1.5'
+   info.textContent=(mix.size>1?recipe(state.rooms[index]).zone+' · ':'')+[...mix].map(([name,n])=>name+' × '+n).join(' + ')
+   button.append(info)
+  }
   button.classList.toggle('active',state.active===index)
   button.onclick=()=>choose(index)
   $('stats').append(button)
@@ -298,37 +297,107 @@ function grid(room,index,pitch,existing){
  const xs=points.map(([x,y])=>x*c+y*s),ys=points.map(([x,y])=>y*c-x*s)
  const left=Math.min(...xs),bottom=Math.min(...ys)
  const w=Math.max(...xs)-left,h=Math.max(...ys)-bottom
- const cols=Math.max(1,Math.floor(w/pitch+.5)),rows=Math.max(1,Math.floor(h/pitch+.5))
- if(cols*rows>5000)throw Error('배치 수가 너무 많습니다. 축척과 광속을 확인하세요.')
+ const cols=Math.max(1,Math.min(Math.max(1,Math.floor(w/.6)),Math.floor(w/pitch+.5))),rows=Math.max(1,Math.min(Math.max(1,Math.floor(h/.6)),Math.floor(h/pitch+.5)))
+ if(cols*rows>5000)throw Error('배치 수가 너무 많습니다. 도면 축척과 목표 조도를 확인하세요.')
  const result=[]
  for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
   const u=left+w*(i+.5)/cols,v=bottom+h*(j+.5)/rows
   const x=u*c-v*s,y=u*s+v*c
   if(locate(x,y)!==index||existing.some(l=>Math.hypot(l.x-x,l.y-y)<.6))continue
-  const nearWall=points.some(([a,b],k)=>{
+  let edge=Infinity
+  points.forEach(([a,b],k)=>{
    const end=points[(k+1)%points.length],dx=end[0]-a,dy=end[1]-b
    const t=clamp(((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1),1)
-   return Math.hypot(x-a-t*dx,y-b-t*dy)<.3
+   edge=Math.min(edge,Math.hypot(x-a-t*dx,y-b-t*dy))
   })
-  if(!nearWall)result.push({x,y})
+  if(edge>=.3)result.push({x,y,edge,center:Math.hypot(u-left-w/2,v-bottom-h/2)})
  }
  return result
+}
+// Initial design targets, overridable per room. Positions are inferred from geometry only.
+function recipe(room){
+ const name=room.name.replace(/\s/g,'')
+ const profiles=[
+  [/주방|부엌|조리|kitchen/i,400,'면조명 · 정사각 600','라인 조명 · 슬림 600 mm','벽면 작업대 쪽'],
+  [/서재|공부|사무|교실|작업|office|study/i,500,'면조명 · 정사각 600','라인 조명 · 와이드 1200 mm','외곽 보강'],
+  [/식당|다이닝|dining/i,300,'확산 3″','펜던트 · 콘','중앙 집중'],
+  [/침실|안방|작은방|아이방|bedroom/i,150,'직부등 · 원형 대형','확산 2″','외곽 보강'],
+  [/화장실|욕실|세면|bath/i,200,'직부등 · 원형 소형','라인 조명 · 슬림 600 mm','벽면 쪽'],
+  [/현관|복도|계단|창고|corridor/i,100,'확산 2.5″','FL-35','중앙 집중'],
+  [/거실|라운지|living/i,200,'직부등 · 원형 대형','확산 2.5″','외곽 보강']
+ ]
+ const [,lux,main,accent,zone]=profiles.find(([re])=>re.test(name))||[null,300,'면조명 · 정사각 300','확산 2.5″','외곽 보강']
+ return {lux,main,accent,zone}
+}
+function mixRoom(i,need,keep,group,choice){
+ const room=state.rooms[i],profile=recipe(room)
+ const {w:width,h:depth}=layers[i]
+ const main=choice||(Math.min(width,depth)<1.6&&profile.lux===100?'FL-55':profile.main)
+ const accent=main===profile.accent?profile.main:profile.accent
+ const primary=preset(main),secondary=preset(accent)
+ const manual=prepare(keep.filter(l=>locate(l.x,l.y)===i))
+ const {x0,y0,w,h}=layers[i],samples=[]
+ for(let r=0;r<32;r++)for(let c=0;c<32;c++){
+  const x=x0+(c+.5)*w/32,y=y0+(r+.5)*h/32
+  if(inside(room.points,x,y))samples.push([x,y])
+ }
+ const target=need+layers[i].average
+ const central=profile.zone.startsWith('중앙')
+ const spread=2*(state.height-state.plane)*Math.tan(primary.angle*Math.PI/360)
+ let pitch=Math.max(.6,Math.min(Math.max(1,spread*1.3),Math.sqrt((.7*primary.flux+.3*secondary.flux)*.8/need)))
+ let best=[],peak=0
+ for(let pass=0;pass<10;pass++){
+  const sites=grid(room,i,pitch,keep)
+  for(const p of sites){
+   p.local=manual.reduce((v,f)=>v+f(p.x,p.y),0)
+   p.rank=(central?p.center:p.edge)+p.local/target
+  }
+  sites.sort((a,b)=>a.rank-b.rank)
+  const n=sites.length
+  const extra=n<2?0:central?1:Math.max(1,Math.round(n*.32))
+  // Spread perimeter lights across opposite sides instead of filling one wall first.
+  const chosen=[]
+  while(chosen.length<extra){
+   let idx=0
+   for(let j=1;j<sites.length;j++)if(sites[j].score<sites[idx].score)idx=j
+   const [p]=sites.splice(idx,1)
+   chosen.push(p)
+   if(central)break
+   for(const q of sites){
+    q.distance=Math.min(q.distance??Infinity,Math.hypot(q.x-p.x,q.y-p.y))
+    q.score=q.rank-.45*q.distance
+   }
+
+  }
+  const fixtures=[]
+  for(const [points,kind] of [[chosen,accent],[sites,main]]){
+   for(const {x,y,local} of points){
+    if(local>=target*1.3&&manual.length&&n>2)continue
+    fixtures.push({...lamp(x,y,group),...preset(kind),kind,auto:true,mainChoice:choice})
+   }
+  }
+  const fields=prepare(fixtures)
+  let total=0
+  for(const [x,y] of samples)for(const f of fields)total+=f(x,y)
+  const mean=total/Math.max(1,samples.length)
+  if(mean>peak){best=fixtures;peak=mean}
+  if(mean>=need||pitch<=.6)break
+  pitch=Math.max(.6,pitch*Math.min(.91,Math.sqrt(mean/need)))
+ }
+ const dim=Math.min(100,Math.ceil(100*need/(peak||1)))
+ return best.map(l=>({...l,dim}))
 }
 function arrange(all,change=null){
  const index=change?.index??state.active
  const prior=change&&state.lights.find(l=>l.auto&&locate(l.x,l.y)===index)
  if(!state.rooms.length||(!all&&index<0))return alert('먼저 실을 지정하세요.')
- const angle=prior?.angle??$('autoAngle').valueAsNumber
- const kind=prior?.kind??$('autoKind').value
- const flux=prior?.flux??$('autoFlux').valueAsNumber,fallback=$('fallback').valueAsNumber
- if(!(angle>=5&&angle<=170))return alert("빔 각도는 5~170°로 입력하세요.")
- if(!(flux>=100&&flux<=100000&&fallback>=1&&fallback<=5000))return alert('광속과 목표 조도를 확인하세요.')
+ const choice=prior?.mainChoice===''||byName.has(prior?.mainChoice)||defaults.includes(prior?.mainChoice)?prior.mainChoice:$('autoKind').value
  const group=prior?.group??Object.keys(state.groups).find(k=>state.groups[k])
  if(!state.groups[group]){
   if(change)goal.value=state.rooms[index].targetLux??''
   return alert('배치할 조명의 회로를 켜세요.')
  }
- const targets=state.rooms.map((r,i)=>all||i===index?change?.value??r.targetLux??fallback:null)
+ const targets=state.rooms.map((r,i)=>all||i===index?change?.value??r.targetLux??recipe(r).lux:null)
  const keep=state.lights.filter(l=>!l.auto||targets[locate(l.x,l.y)]==null)
  if(!change&&keep.length!==state.lights.length&&!confirm('해당 실의 기존 자동 배치를 다시 계산할까요?'))return
  const previous=state.lights
@@ -340,32 +409,7 @@ function arrange(all,change=null){
    if(goal==null)return
    const need=goal-layers[i].average
    if(need<=0)return
-   const room=state.rooms[i]
-   let pitch=Math.max(.65,Math.sqrt(flux*.78/need))
-   let positions=[]
-   for(let attempt=0;attempt<6;attempt++){
-    const candidate=grid(room,i,pitch,keep)
-    if(candidate.length>=positions.length)positions=candidate
-    if(!positions.length){pitch=Math.max(.65,pitch*.75);continue}
-    const fixtures=positions.map(({x,y})=>({...lamp(x,y,group),flux,angle,kind,auto:true}))
-    state.lights=fixtures
-    const functions=prepare()
-    const {x0,y0,w,h}=layers[i]
-    let sum=0,count=0
-    for(let row=0;row<30;row++)for(let col=0;col<30;col++){
-     const x=x0+(col+.5)*w/30,y=y0+(row+.5)*h/30
-     if(!inside(room.points,x,y))continue
-     count++
-     for(const f of functions)sum+=f(x,y)
-    }
-    const mean=sum/Math.max(count,1)
-    if(mean>=need||pitch<=.65||attempt===5){
-     const dim=Math.min(100,Math.ceil(100*need/(mean||1)))
-     plans.push(...fixtures.map(l=>({...l,dim})))
-     break
-    }
-    pitch=Math.max(.65,pitch*Math.min(.92,Math.sqrt(mean/need)))
-   }
+   plans.push(...mixRoom(i,need,keep,group,choice))
   })
  }catch(error){alert(error.message);return}
  finally{state.lights=previous;dirty=true;draw()}

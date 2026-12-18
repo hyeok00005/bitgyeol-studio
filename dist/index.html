@@ -12,7 +12,7 @@
 <div class="row"><h2 id="title">예제 평면</h2><h2 class="push" id="count"></h2></div>
 <div class="row" style="margin-bottom:12px"><select id="room" aria-label="실 선택" style="width:170px"></select><button id="finish">영역 완성</button><button id="rename">이름 변경</button><button id="erase">영역 삭제</button><small id="guide"></small></div>
 <canvas id="plan" aria-label="평면도 조명 작업 영역"></canvas>
-<footer><button id="heat">히트맵 켜짐</button>0 <div class="scale"></div> 800+ lx <span class="push" id="size"></span></footer>
+<footer><button id="fit" title="전체 도면 보기">전체 보기</button><b id="zoom"></b><small>Ctrl + 휠 확대·축소 · 휠 버튼 드래그 이동</small><button id="heat">히트맵 켜짐</button>0 <div class="scale"></div> 800+ lx <span class="push" id="size"></span></footer>
 <p id="hint"></p>
 </article>
 <aside><h2>실별 평균 직접 조도</h2><div id="stats"></div><p>지정한 실 안의 조명만 계산합니다. 실 경계는 빛을 차단하는 것으로 가정합니다.</p><hr><h2>측정점 직접 조도</h2><output id="lux"></output> lx
@@ -43,7 +43,27 @@ function rectangle(name,x,y,w,h){
 let state={rooms:[rectangle('거실',0,0,6,7),rectangle('침실',6,0,4,3.5),rectangle('서재',6,3.5,4,3.5)],active:-1,width:10,ratio:.7,height:2.6,plane:.8,probe:[5,3.5],groups:{A:true,B:true,C:true},
  lights:[lamp(1.5,1.6),lamp(4.3,1.6),lamp(1.5,4.9),lamp(4.3,4.9),lamp(7.9,1.7,'B'),lamp(7.9,5.2,'C')]}
 let selected=0,mode='select',heat=true,historyList=[],drag=null,start=null,image=null,source='',dirty=true
-let left,topEdge,unit
+let left,topEdge,unit,zoom=1,offsetX=0,offsetY=0,pan=null
+function resetView(){
+ zoom=1
+ offsetX=offsetY=0
+}
+$('fit').onclick=()=>{resetView();draw()}
+canvas.addEventListener('wheel',e=>{
+ if(!e.ctrlKey)return
+ e.preventDefault()
+ if(drag!==null||pan)return
+ const rect=canvas.getBoundingClientRect()
+ const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?rect.height:1)
+ const next=Math.max(1,Math.min(16,zoom*Math.exp(-delta*.002)))
+ const factor=next/zoom
+ offsetX=offsetX*factor+(e.clientX-rect.left-rect.width/2)*(1-factor)
+ offsetY=offsetY*factor+(e.clientY-rect.top-rect.height/2)*(1-factor)
+ zoom=next
+ if(zoom===1)resetView()
+ draw()
+},{passive:false})
+canvas.onauxclick=e=>{if(e.button===1)e.preventDefault()}
 const depth=()=>state.width*state.ratio
 const clamp=(v,max)=>Math.max(0,Math.min(max,v))
 function snapshot(){
@@ -172,8 +192,14 @@ function sample(){
 function draw(){
  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=window.devicePixelRatio||1
  canvas.width=w*dpr;canvas.height=h*dpr
- unit=Math.min((w-36)/state.width,(h-36)/depth())
- left=(w-unit*state.width)/2;topEdge=(h-unit*depth())/2
+ unit=zoom*Math.min((w-36)/state.width,(h-36)/depth())
+ const limitX=Math.max(0,(unit*state.width-w+36)/2)
+ const limitY=Math.max(0,(unit*depth()-h+36)/2)
+ offsetX=Math.max(-limitX,Math.min(limitX,offsetX))
+ offsetY=Math.max(-limitY,Math.min(limitY,offsetY))
+ left=(w-unit*state.width)/2+offsetX
+ topEdge=(h-unit*depth())/2+offsetY
+ $('zoom').textContent=Math.round(zoom*100)+'%'
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.translate(left,topEdge)
  const W=unit*state.width,H=unit*depth()
  ctx.fillStyle='white';ctx.fillRect(0,0,W,H)
@@ -240,6 +266,13 @@ function position(e){
 let vertex=-1
 canvas.oncontextmenu=e=>{if(mode==='edit')e.preventDefault()}
 canvas.onpointerdown=e=>{
+ if(e.button===1){
+  e.preventDefault()
+  pan={id:e.pointerId,x:e.clientX-offsetX,y:e.clientY-offsetY}
+  canvas.setPointerCapture(e.pointerId)
+  canvas.style.cursor='grabbing'
+  return
+ }
  const [x,y]=position(e)
  if(x<0||y<0||x>state.width||y>depth())return
  if(mode==='edit'){
@@ -294,6 +327,12 @@ canvas.onpointerdown=e=>{
  sync()
 }
 canvas.onpointermove=e=>{
+ if(pan?.id===e.pointerId){
+  offsetX=e.clientX-pan.x
+  offsetY=e.clientY-pan.y
+  draw()
+  return
+ }
  if(drag!==e.pointerId)return
  const [x,y]=position(e)
  if(mode==='edit'&&vertex>=0){
@@ -306,7 +345,7 @@ canvas.onpointermove=e=>{
  Object.assign(state.lights[selected],{x:clamp(x,state.width),y:clamp(y,depth())})
  dirty=true;draw()
 }
-canvas.onlostpointercapture=()=>drag=null
+canvas.onlostpointercapture=()=>{drag=null;pan=null;canvas.style.cursor=''}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode))
 $('undo').onclick=()=>{if(draft.length){draft.pop();draw();return}if(historyList.length){[state,selected]=historyList.pop();start=null;sync()}}
 $('heat').onclick=()=>{heat=!heat;$('heat').textContent=heat?'히트맵 켜짐':'히트맵 꺼짐';draw()}
@@ -511,7 +550,7 @@ function pick(project){
     next={...state,rooms:[],active:-1,width,ratio,probe:[width/2,width*ratio/2],lights:[],groups:{A:true,B:true,C:true}}
    }
    if(!confirm('현재 작업을 닫고 새 파일을 열까요?'))return
-   image=img;source=src;state=next;historyList=[];selected=next.lights.length?0:-1
+   resetView();image=img;source=src;state=next;historyList=[];selected=next.lights.length?0:-1
    $('title').textContent=f.name
    dirty=true;setMode(!state.rooms.length?'room':selected<0?'edit':'select');sync();if(!project&&next.rooms.length)$('guide').textContent=next.rooms.length+'개 후보 · 실 선택 후 꼭짓점을 드래그하세요.'
   }catch(error){console.error(error);$('hint').textContent='PDF 분석 또는 파일 열기 실패';alert('PDF, PNG, JPG, WebP 평면도 또는 빛결 프로젝트 파일을 확인하세요.')}

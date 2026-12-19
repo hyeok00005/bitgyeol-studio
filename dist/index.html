@@ -3610,6 +3610,141 @@ checkRevision()
 // === North Compass Dial + 3D Dollhouse Wall/Window/Sun/Light Studio ===
 let dollYaw=-.48,dollPitch=.92,dollZoom=1,dollPanX=0,dollPanY=0,dollDrag=null,dollSpan=10,dollHits=[]
 let showSun=true,showLamp3d=true,cutaway=true
+let hatchWallCache=null
+
+function simplifyPoly(pts,tol){
+ if(pts.length<=4)return pts
+ const dp=(arr)=>{
+  if(arr.length<=2)return arr
+  const a=arr[0],b=arr[arr.length-1],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1
+  let maxD=0,idx=0
+  for(let i=1;i<arr.length-1;i++){
+   const d=Math.abs((arr[i][0]-a[0])*dy-(arr[i][1]-a[1])*dx)/len
+   if(d>maxD){maxD=d;idx=i}
+  }
+  if(maxD>tol)return dp(arr.slice(0,idx+1)).slice(0,-1).concat(dp(arr.slice(idx)))
+  return [a,b]
+ }
+ // Split closed loop at farthest pair so endpoints don't distort
+ let fIdx=0,maxD=-1
+ for(let i=1;i<pts.length;i++){
+  const d=Math.hypot(pts[i][0]-pts[0][0],pts[i][1]-pts[0][1])
+  if(d>maxD){maxD=d;fIdx=i}
+ }
+ const a=dp(pts.slice(0,fIdx+1)),b=dp(pts.slice(fIdx).concat([pts[0]]))
+ const out=a.slice(0,-1).concat(b.slice(0,-1))
+ return out.length>=3?out:pts
+}
+
+function getHatchWallPolys(){
+ // Built-in sample plan (no uploaded image): extrude real physical wall segments with doorways
+ if(!image){
+  const t=.14,rectPoly=(x,y,w,h)=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]]
+  return [
+   rectPoly(0,0,10,t),rectPoly(0,7-t,10,t),rectPoly(0,0,t,7),rectPoly(10-t,0,t,7),
+   rectPoly(6-t/2,0,t,2.2),rectPoly(6-t/2,3.15,t,1.6),rectPoly(6-t/2,5.7,t,1.3),
+   rectPoly(6,3.5-t/2,4,t)
+  ]
+ }
+ const key=(source?.length||0)+'|'+state.width.toFixed(3)+'|'+state.ratio.toFixed(4)
+ if(hatchWallCache&&hatchWallCache.key===key)return hatchWallCache.polys
+ const imgSrc=analysisImage||image
+ const W=Math.min(620,Math.max(320,Math.round(imgSrc.width)))
+ const H=Math.max(120,Math.round(W*depth()/state.width))
+ const ppm=W/state.width
+ const off=document.createElement('canvas');off.width=W;off.height=H
+ const pen=off.getContext('2d',{willReadFrequently:true})
+ pen.fillStyle='#fff';pen.fillRect(0,0,W,H)
+ pen.drawImage(imgSrc,0,0,W,H)
+ const raw=pen.getImageData(0,0,W,H).data
+ const omit=drawingMask(raw,W,H,ppm,false)
+ const N=W*H
+ // Step 1: Detect dark/grey fill & hatch strokes (ignores pure white background and omitted text/furniture)
+ const ink=new Uint8Array(N)
+ for(let i=0;i<N;i++){
+  if(omit[i])continue
+  const lum=(raw[i*4]+raw[i*4+1]+raw[i*4+2])/3
+  if(lum<215)ink[i]=1
+ }
+ // Step 2: 5x5 local density filter — keeps solid grey concrete fills & dense hatched walls, rejects thin single lines (grid/dimensions/railings/site contours)
+ const dense=new Uint8Array(N)
+ for(let y=2;y<H-2;y++){
+  for(let x=2;x<W-2;x++){
+   let cnt=0
+   for(let dy=-2;dy<=2;dy++){
+    const row=(y+dy)*W+x
+    for(let dx=-2;dx<=2;dx++)cnt+=ink[row+dx]
+   }
+   if(cnt>=13)dense[y*W+x]=1
+  }
+ }
+ // Step 3: Morphological opening (erode then dilate) to cleanly shave thin line junctions
+ const eroded=new Uint8Array(N),mask=new Uint8Array(N)
+ for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+  const i=y*W+x
+  if(dense[i]&&dense[i-1]&&dense[i+1]&&dense[i-W]&&dense[i+W])eroded[i]=1
+ }
+ for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+  const i=y*W+x
+  if(eroded[i]||eroded[i-1]||eroded[i+1]||eroded[i-W]||eroded[i+W])mask[i]=1
+ }
+ // Step 4: Connected components -> filter noise specks & trace clean wall/column boundary polygons
+ const seen=new Uint8Array(N),q=new Int32Array(N),polys=[]
+ const minPx=Math.max(10,Math.round(ppm*ppm*.035))
+ const maxPx=Math.round(N*.22)
+ const stride=W+1
+ for(let start=0;start<N;start++){
+  if(!mask[start]||seen[start])continue
+  let head=0,tail=0
+  seen[start]=1;q[tail++]=start
+  while(head<tail){
+   const i=q[head++],x=i%W,y=(i-x)/W
+   if(x>0&&mask[i-1]&&!seen[i-1]){seen[i-1]=1;q[tail++]=i-1}
+   if(x<W-1&&mask[i+1]&&!seen[i+1]){seen[i+1]=1;q[tail++]=i+1}
+   if(y>0&&mask[i-W]&&!seen[i-W]){seen[i-W]=1;q[tail++]=i-W}
+   if(y<H-1&&mask[i+W]&&!seen[i+W]){seen[i+W]=1;q[tail++]=i+W}
+  }
+  if(tail<minPx||tail>maxPx)continue
+  // Build directed boundary edges for this hatched wall/column component
+  const edgeMap=new Map()
+  const addEdge=(u,v)=>{
+   const list=edgeMap.get(u)
+   if(list)list.push(v);else edgeMap.set(u,[v])
+  }
+  for(let k=0;k<tail;k++){
+   const i=q[k],x=i%W,y=(i-x)/W
+   const tl=y*stride+x,tr=tl+1,bl=tl+stride,br=bl+1
+   if(y===0||!mask[i-W])addEdge(tl,tr)
+   if(x===W-1||!mask[i+1])addEdge(tr,br)
+   if(y===H-1||!mask[i+W])addEdge(br,bl)
+   if(x===0||!mask[i-1])addEdge(bl,tl)
+  }
+  // Trace loops (outer boundary + any inner courtyard cutouts)
+  const tol=Math.max(.05,1.35/ppm)
+  while(edgeMap.size){
+   const first=edgeMap.keys().next().value
+   let cur=first
+   const loop=[]
+   let guard=0
+   while(guard++<20000){
+    const nexts=edgeMap.get(cur)
+    if(!nexts||!nexts.length)break
+    const nxt=nexts.pop()
+    if(!nexts.length)edgeMap.delete(cur)
+    const gx=cur%stride,gy=(cur-gx)/stride
+    loop.push([gx/ppm,gy/ppm])
+    cur=nxt
+    if(cur===first)break
+   }
+   if(loop.length>=4){
+    const simp=simplifyPoly(loop,tol)
+    if(simp.length>=3)polys.push(simp)
+   }
+  }
+ }
+ hatchWallCache={key,polys}
+ return polys
+}
 
 function drawCompass(){
  const c=$('compassCanvas');if(!c)return
@@ -3693,8 +3828,12 @@ function renderDollhouse(){
  bg.addColorStop(0,bgTop);bg.addColorStop(1,bgBot)
  g.fillStyle=bg;g.fillRect(0,0,W,H)
 
- // Compute bounding box of all rooms
+ // Compute bounding box of hatch walls + rooms
+ const hatchPolys=getHatchWallPolys()
  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity
+ for(const p of hatchPolys)for(const [x,y] of p){
+  if(x<minX)minX=x;if(y<minY)minY=y;if(x>maxX)maxX=x;if(y>maxY)maxY=y
+ }
  for(const r of state.rooms)for(const [x,y] of r.points){
   if(x<minX)minX=x;if(y<minY)minY=y;if(x>maxX)maxX=x;if(y>maxY)maxY=y
  }
@@ -3877,7 +4016,7 @@ function renderDollhouse(){
   polyPath(floor3);g.strokeStyle=activeRoom?'#f97316':'rgba(71,85,105,.38)';g.lineWidth=activeRoom?2:1.2;g.stroke()
  })
 
- // 2. Collect all 3D wall panels, window glass panes, mullions, and structure pillars
+ // 2. Extrude ACTUAL HATCHED/FILLED WALLS & COLUMNS from the floor plan (NOT room zone boundaries!)
  const faces=[]
  const pushQuad=(pts3,fill,stroke,alpha=1)=>{
   const c3=pts3.reduce((a,b)=>[a[0]+b[0]/pts3.length,a[1]+b[1]/pts3.length,a[2]+b[2]/pts3.length],[0,0,0])
@@ -3890,64 +4029,51 @@ function renderDollhouse(){
   const v=Math.max(40,Math.min(252,base))
   return 'rgb('+v+','+Math.min(254,v+2)+','+Math.min(255,v+5)+')'
  }
- const wallStroke=dayAmt>.15?'rgba(148,163,184,.55)':'rgba(148,163,184,.25)'
- const wallThick=.11
+ const wallStroke=dayAmt>.15?'rgba(100,116,139,.42)':'rgba(148,163,184,.25)'
+ const capFill=dayAmt>.15?'#e2e8f0':'#475569'
 
- state.rooms.forEach((r,ri)=>{
-  const pts=r.points,n=pts.length
-  const sign=Math.sign(pts.reduce((sum,[x,y],i)=>{const [u,v]=pts[(i+1)%n];return sum+x*v-y*u},0))||1
-  for(let ei=0;ei<n;ei++){
-   const a=pts[ei],b=pts[(ei+1)%n]
+ // Extrude each detected hatch wall / column polygon from z=0 to z=wallH
+ for(const poly of hatchPolys){
+  const n=poly.length
+  if(n<3)continue
+  const area2=poly.reduce((sum,[x,y],i)=>{const [u,v]=poly[(i+1)%n];return sum+x*v-y*u},0)
+  const sign=Math.sign(area2)||1
+  const cxP=poly.reduce((s,p)=>s+p[0],0)/n,cyP=poly.reduce((s,p)=>s+p[1],0)/n
+  const toCamX=camX-cxP,toCamY=camY-cyP,toCamL=Math.hypot(toCamX,toCamY)||1
+  const hPoly=cutaway&&((cxP-cx)*toCamX+(cyP-cy)*toCamY)/(Math.max(1,span*.5)*toCamL)>.55?Math.min(.75,wallH):wallH
+  for(let i=0;i<n;i++){
+   const a=poly[i],b=poly[(i+1)%n]
    const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)
-   if(len<.05)continue
+   if(len<.03)continue
    const nx=sign*dy/len,ny=-sign*dx/len
-   const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2
-   const toCamX=camX-mx,toCamY=camY-my,toCamL=Math.hypot(toCamX,toCamY)||1
-   const facingCam=(nx*toCamX+ny*toCamY)/toCamL
-   const isFrontCut=cutaway&&facingCam>.35
-   const hEdge=isFrontCut?Math.min(.55,wallH):wallH
-
-   const wins=(state.windows||[]).filter(w=>w.roomIndex===ri&&w.edgeIndex===ei)
-    .map(w=>({w,seg:windowSegment(w)})).filter(x=>x.seg&&x.seg.len>.05)
-    .sort((u,v)=>u.seg.t0-v.seg.t0)
-
-   const addWallSpan=(t0,t1,z0,z1)=>{
-    if(t1-t0<1e-4||z1-z0<.02)return
-    const x1=a[0]+dx*t0,y1=a[1]+dy*t0,x2=a[0]+dx*t1,y2=a[1]+dy*t1
-    const col=wallShade(nx,ny)
-    pushQuad([[x1,y1,z0],[x2,y2,z0],[x2,y2,z1],[x1,y1,z1]],col,wallStroke)
-    // Top cap thickness for clean architectural wall silhouette
-    if(Math.abs(z1-hEdge)<.03){
-     const ox=nx*wallThick,oy=ny*wallThick
-     pushQuad([[x1,y1,z1],[x2,y2,z1],[x2+ox,y2+oy,z1],[x1+ox,y1+oy,z1]],dayAmt>.15?'#ffffff':'#475569',wallStroke)
-    }
-   }
-   let cur=0
-   for(const {w,seg} of wins){
-    addWallSpan(cur,seg.t0,0,hEdge)
-    const sillH=Math.min(seg.sill,hEdge)
-    const topH=Math.min(seg.top,hEdge)
-    addWallSpan(seg.t0,seg.t1,0,sillH)
-    addWallSpan(seg.t0,seg.t1,topH,hEdge)
-    // Translucent glass pane + frame
-    if(topH>sillH+.04){
-     const x1=seg.x1,y1=seg.y1,x2=seg.x2,y2=seg.y2
-     const glassFill=w.kind==='curtain'?'rgba(56,189,248,.28)':'rgba(125,211,252,.32)'
-     pushQuad([[x1,y1,sillH],[x2,y2,sillH],[x2,y2,topH],[x1,y1,topH]],glassFill,'rgba(14,165,233,.85)')
-     // Curtain wall mullions
-     if(w.kind==='curtain'&&seg.len>1.4){
-      const panes=Math.max(2,Math.round(seg.len/1.2))
-      for(let m=1;m<panes;m++){
-       const f=m/panes,mx2=x1+(x2-x1)*f,my2=y1+(y2-y1)*f
-       pushQuad([[mx2,my2,sillH],[mx2+dx*.006,my2+dy*.006,sillH],[mx2+dx*.006,my2+dy*.006,topH],[mx2,my2,topH]],'rgba(241,245,249,.9)','rgba(148,163,184,.7)')
-      }
-     }
-    }
-    cur=Math.max(cur,seg.t1)
-   }
-   addWallSpan(cur,1,0,hEdge)
+   pushQuad([[a[0],a[1],0],[b[0],b[1],0],[b[0],b[1],hPoly],[a[0],a[1],hPoly]],wallShade(nx,ny),wallStroke)
   }
-  // Extrude interior structures (columns/blocks)
+  // Top cap of solid concrete/hatch wall
+  if(area2>0){
+   pushQuad(poly.map(([x,y])=>[x,y,hPoly]),capFill,wallStroke)
+  }
+ }
+
+ // Render user-dragged windows as crisp sky-blue glass panels & mullions
+ for(const w of state.windows||[]){
+  const seg=windowSegment(w)
+  if(!seg||seg.len<.05)continue
+  const sillH=Math.min(seg.sill,wallH),topH=Math.min(seg.top,wallH)
+  if(topH<=sillH+.04)continue
+  const x1=seg.x1,y1=seg.y1,x2=seg.x2,y2=seg.y2,dx=x2-x1,dy=y2-y1
+  const glassFill=w.kind==='curtain'?'rgba(56,189,248,.32)':'rgba(125,211,252,.36)'
+  pushQuad([[x1,y1,sillH],[x2,y2,sillH],[x2,y2,topH],[x1,y1,topH]],glassFill,'rgba(14,165,233,.9)')
+  if(w.kind==='curtain'&&seg.len>1.4){
+   const panes=Math.max(2,Math.round(seg.len/1.2))
+   for(let m=1;m<panes;m++){
+    const f=m/panes,mx2=x1+dx*f,my2=y1+dy*f
+    pushQuad([[mx2,my2,sillH],[mx2+dx*.005,my2+dy*.005,sillH],[mx2+dx*.005,my2+dy*.005,topH],[mx2,my2,topH]],'rgba(241,245,249,.9)','rgba(148,163,184,.75)')
+   }
+  }
+ }
+
+ // Extrude manually added interior structures (columns/blocks)
+ state.rooms.forEach(r=>{
   for(const b of r.structures||[]){
    const z1=wallH
    const c0=[b.x,b.y],c1=[b.x+b.w,b.y],c2=[b.x+b.w,b.y+b.h],c3=[b.x,b.y+b.h]
@@ -3955,7 +4081,7 @@ function renderDollhouse(){
    pushQuad([[...c1,0],[...c2,0],[...c2,z1],[...c1,z1]],wallShade(1,0),wallStroke)
    pushQuad([[...c2,0],[...c3,0],[...c3,z1],[...c2,z1]],wallShade(0,1),wallStroke)
    pushQuad([[...c3,0],[...c0,0],[...c0,z1],[...c3,z1]],wallShade(-1,0),wallStroke)
-   pushQuad([[...c0,z1],[...c1,z1],[...c2,z1],[...c3,z1]],dayAmt>.15?'#ffffff':'#475569',wallStroke)
+   pushQuad([[...c0,z1],[...c1,z1],[...c2,z1],[...c3,z1]],capFill,wallStroke)
   }
  })
 
@@ -4039,7 +4165,7 @@ function renderDollhouse(){
  g.restore()
 
  const altDeg=Math.max(0,Math.round(Math.asin(clamp(sv.up,1))*180/Math.PI))
- $('dollBadge').textContent=(sv.up>0?'태양 고도 '+altDeg+'°':'야간')+' · 창 '+(state.windows?.length||0)+'개 · 조명 '+state.lights.length+'개'
+ $('dollBadge').textContent=(sv.up>0?'태양 '+altDeg+'°':'야간')+' · 해치벽 '+hatchPolys.length+' · 창 '+(state.windows?.length||0)+' · 조명 '+state.lights.length
 }
 
 ;(function initDollhouseUI(){

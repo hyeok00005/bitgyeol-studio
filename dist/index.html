@@ -3821,9 +3821,9 @@ function renderDollhouse(){
 
  const sv=sunVector(state.north||0,state.sunHour??14,state.sunSeason||'equinox')
  const dayAmt=showSun&&sv.up>0?clamp(sv.up*1.9,1):0
- // Studio backdrop adapts softly to time of day
- const bgTop=dayAmt>.15?'#f1f5f9':dayAmt>0?'#e6dfd8':'#18202c'
- const bgBot=dayAmt>.15?'#e2e8f0':dayAmt>0?'#cfc8c2':'#0f1520'
+ // Dark architectural studio exterior backdrop so interior sunlight & artificial lighting pop clearly
+ const bgTop=dayAmt>.15?'#18202e':dayAmt>0?'#151a26':'#0f141e'
+ const bgBot=dayAmt>.15?'#0d121b':dayAmt>0?'#0b0f17':'#080b11'
  const bg=g.createLinearGradient(0,0,0,H)
  bg.addColorStop(0,bgTop);bg.addColorStop(1,bgBot)
  g.fillStyle=bg;g.fillRect(0,0,W,H)
@@ -3874,51 +3874,56 @@ function renderDollhouse(){
   return p2
 }
 
- // Soft ground shadow under building plinth
+ // Dark ground plinth under building
  g.save()
  const pad=.45
  const plinth=[[minX-pad,minY-pad,-.08],[maxX+pad,minY-pad,-.08],[maxX+pad,maxY+pad,-.08],[minX-pad,maxY+pad,-.08]]
  if(polyPath(plinth)){
-  g.shadowColor='rgba(15,23,42,.22)';g.shadowBlur=28;g.shadowOffsetY=12
-  g.fillStyle=dayAmt>.15?'#dde3ea':'#1e2736';g.fill()
+  g.shadowColor='rgba(0,0,0,.55)';g.shadowBlur=34;g.shadowOffsetY=14
+  g.fillStyle='#1b2230';g.fill()
+  g.strokeStyle='rgba(148,163,184,.16)';g.lineWidth=1;g.stroke()
  }
  g.restore()
 
- // 3D Sun-direction golden arrow on the ground plinth outside the building
- if(showSun&&sv.up>.03){
-  const rArrow=span*.64
-  const ax1=cx+sv.sx*rArrow,ay1=cy+sv.sy*rArrow
-  const ax2=cx+sv.sx*(rArrow-Math.max(1.2,span*.16)),ay2=cy+sv.sy*(rArrow-Math.max(1.2,span*.16))
-  const p1=proj(ax1,ay1,.08),p2=proj(ax2,ay2,.08)
-  if(p1&&p2){
-   g.save()
-   g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1])
-   g.strokeStyle='rgba(245,158,11,.92)';g.lineWidth=3.5;g.lineCap='round';g.stroke()
-   const ang=Math.atan2(p2[1]-p1[1],p2[0]-p1[0])
-   g.beginPath()
-   g.moveTo(p2[0],p2[1])
-   g.lineTo(p2[0]-11*Math.cos(ang-.45),p2[1]-11*Math.sin(ang-.45))
-   g.lineTo(p2[0]-11*Math.cos(ang+.45),p2[1]-11*Math.sin(ang+.45))
-   g.closePath();g.fillStyle='#f59e0b';g.fill()
-   g.beginPath();g.arc(p1[0],p1[1],7,0,Math.PI*2);g.fillStyle='#fbbf24';g.fill();g.lineWidth=2;g.strokeStyle='#fff';g.stroke()
-   g.restore()
-  }
- }
-
- // 1. Draw each room floor (shaded by roof/ceiling) + sideways sunlight patches + refined artificial lighting
+ // 1. Draw each room floor: genuinely dark when unlit, softly lifted by indirect sun/lamp bounce, bright where direct light strikes
  const sunShafts=[]
+ const roomLit=state.rooms.map((r,ri)=>{
+  const area=Math.max(4,roomFrame(r).area)
+  let sunBounce=0,lampBounce=0
+  if(showSun&&sv.up>.03){
+   for(const w of state.windows||[]){
+    if(w.roomIndex!==ri)continue
+    const seg=windowSegment(w);if(!seg)continue
+    const inc=Math.max(0,seg.nx*sv.sx+seg.ny*sv.sy)
+    // Sky diffuse + direct sun bounce proportional to window area / room area
+    sunBounce+=(seg.len*seg.height)*(.16+.84*inc)*(seg.transmit/70)*Math.sqrt(sv.up)/area
+   }
+  }
+  if(showLamp3d){
+   for(const l of state.lights){
+    if(locate(l.x,l.y)!==ri||!state.groups[l.group]||l.dim<=0)continue
+    lampBounce+=(l.flux*l.dim/100)/(area*320)
+   }
+  }
+  return {sun:clamp(sunBounce*2.6,1),lamp:clamp(lampBounce*.75,1)}
+ })
+
  state.rooms.forEach((r,ri)=>{
   const floor3=r.points.map(([x,y])=>[x,y,0])
   const p2=polyPath(floor3)
   if(!p2)return
   const activeRoom=state.active===ri
-  // Interior floor is shaded by the ceiling so sideways window sunlight pops with dramatic contrast!
-  const baseFloor=dayAmt>.15?(activeRoom?'#c8d6d8':'#c5cfdc'):dayAmt>0?'#b5b2ae':'#1b2433'
+  const lit=roomLit[ri]
+  // Unlit interior = deep dark shadow (#1d2432). Indirect bounce from sun/lamps softly lifts interior tone.
+  const bSun=lit.sun,bLamp=lit.lamp
+  const fr=Math.round(29+bSun*74+bLamp*66)
+  const fg=Math.round(35+bSun*76+bLamp*56)
+  const fb=Math.round(47+bSun*72+bLamp*36)
   g.save()
-  g.fillStyle=baseFloor;g.fill()
+  g.fillStyle='rgb('+Math.min(185,fr)+','+Math.min(185,fg)+','+Math.min(185,fb)+')';g.fill()
   g.clip()
-  // Subtle architectural grid lines on shaded floor
-  g.strokeStyle=dayAmt>.15?'rgba(255,255,255,.18)':'rgba(148,163,184,.08)';g.lineWidth=1
+  // Subtle architectural grid lines (barely visible in dark rooms, gentle in lit rooms)
+  g.strokeStyle='rgba(255,255,255,'+(.04+.08*Math.max(bSun,bLamp))+')';g.lineWidth=1
   const step=1
   for(let gx=Math.floor(minX);gx<=Math.ceil(maxX);gx+=step){
    const a=proj(gx,minY,0),b=proj(gx,maxY,0)
@@ -3928,14 +3933,25 @@ function renderDollhouse(){
    const a=proj(minX,gy,0),b=proj(maxX,gy,0)
    if(a&&b){g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke()}
   }
-  // Geometric SIDEWAYS sunlight patches projected through window openings onto the ceiling-shaded floor
-  if(showSun&&sv.up>.04){
+  // Indirect daylight bounce radiating inward from every window + sharp direct sideways sunbeams
+  if(showSun&&sv.up>.03){
    const k=1/Math.max(.12,sv.up)
    for(const w of state.windows||[]){
     if(w.roomIndex!==ri)continue
     const seg=windowSegment(w)
     if(!seg)continue
-    const inc=seg.nx*sv.sx+seg.ny*sv.sy
+    const inc=Math.max(0,seg.nx*sv.sx+seg.ny*sv.sy)
+    // Soft sky/sun indirect bounce glow fading naturally from window into room interior
+    const pw=proj(seg.mx-seg.nx*1.2,seg.my-seg.ny*1.2,0)
+    if(pw){
+     const bRad=Math.max(40,focal*Math.max(3.5,seg.len*1.6)/pw[2])
+     const bg2=g.createRadialGradient(pw[0],pw[1],0,pw[0],pw[1],bRad)
+     const bAlpha=Math.min(.44,(.12+.32*inc)*Math.sqrt(sv.up)*(seg.transmit/70))
+     bg2.addColorStop(0,'rgba(255,244,214,'+bAlpha+')')
+     bg2.addColorStop(.55,'rgba(226,232,240,'+(bAlpha*.42)+')')
+     bg2.addColorStop(1,'rgba(226,232,240,0)')
+     g.fillStyle=bg2;g.beginPath();g.arc(pw[0],pw[1],bRad,0,Math.PI*2);g.fill()
+    }
     if(inc<=.02)continue
     // Project 4 window corners sideways along -sunVec onto floor z=0
     const cast=(x,y,z)=>[x-sv.sx*z*k,y-sv.sy*z*k,0]
@@ -3946,21 +3962,20 @@ function renderDollhouse(){
     if(q2){
      const warm=sv.up<.28
      const pWin=proj(seg.mx,seg.my,0),pFar=proj((pT2[0]+pT1[0])/2,(pT2[1]+pT1[1])/2,0)
-     const alpha=Math.min(.94,(.58+.38*inc)*(seg.transmit/70))
+     const alpha=Math.min(.95,(.62+.34*inc)*(seg.transmit/70))
      if(pWin&&pFar){
       const grad=g.createLinearGradient(pWin[0],pWin[1],pFar[0],pFar[1])
-      grad.addColorStop(0,warm?'rgba(255,232,170,'+alpha+')':'rgba(255,253,235,'+alpha+')')
-      grad.addColorStop(.72,warm?'rgba(255,214,132,'+(alpha*.86)+')':'rgba(255,244,198,'+(alpha*.82)+')')
-      grad.addColorStop(1,warm?'rgba(255,198,110,'+(alpha*.38)+')':'rgba(255,236,174,'+(alpha*.35)+')')
+      grad.addColorStop(0,warm?'rgba(255,228,158,'+alpha+')':'rgba(255,252,232,'+alpha+')')
+      grad.addColorStop(.72,warm?'rgba(255,208,122,'+(alpha*.85)+')':'rgba(255,242,190,'+(alpha*.8)+')')
+      grad.addColorStop(1,warm?'rgba(255,190,98,'+(alpha*.35)+')':'rgba(255,232,165,'+(alpha*.32)+')')
       g.fillStyle=grad
      }else g.fillStyle='rgba(255,248,214,'+alpha+')'
      g.fill()
-     // Subtle crisp sunlit edge highlight
-     g.strokeStyle=warm?'rgba(251,191,36,.35)':'rgba(255,251,235,.55)';g.lineWidth=1.2;g.stroke()
+     g.strokeStyle=warm?'rgba(251,191,36,.35)':'rgba(255,251,235,.5)';g.lineWidth=1.1;g.stroke()
      // Mullion shadow stripes for curtain walls
      if(w.kind==='curtain'&&seg.len>1.4){
       const panes=Math.max(2,Math.round(seg.len/1.2))
-      g.strokeStyle='rgba(148,163,184,.42)';g.lineWidth=1.6
+      g.strokeStyle='rgba(30,41,59,.35)';g.lineWidth=1.6
       for(let m=1;m<panes;m++){
        const f=m/panes
        const mx1=pS1[0]+(pS2[0]-pS1[0])*f,my1=pS1[1]+(pS2[1]-pS1[1])*f
@@ -3969,24 +3984,23 @@ function renderDollhouse(){
        if(a2&&b2){g.beginPath();g.moveTo(a2[0],a2[1]);g.lineTo(b2[0],b2[1]);g.stroke()}
       }
      }
-     // Save angled volumetric light shaft from window top to floor far edge
      sunShafts.push({
       pts:[[seg.x1,seg.y1,seg.top],[seg.x2,seg.y2,seg.top],pT2,pT1],
-      alpha:Math.min(.16,.05+.12*inc),warm
+      alpha:Math.min(.16,.05+.11*inc),warm
      })
     }
    }
   }
-  // Artificial lighting warm pools on ceiling-shaded floor (balanced so midday sunbeams stay crystal clear!)
+  // Artificial lighting pools + soft warm indirect bounce on floor
   if(showLamp3d){
-   const boost=1.25-dayAmt*.82
+   const boost=1.3-lit.sun*.45
    for(const l of state.lights){
     if(locate(l.x,l.y)!==ri||!state.groups[l.group]||l.dim<=0)continue
     const p=proj(l.x,l.y,0)
     if(!p)continue
-    const power=(l.flux*l.dim/100)/2400*boost
-    const rWorld=Math.max(.7,Math.min(2.4,(wallH-.2)*Math.tan(Math.min(125,l.angle)*Math.PI/360)*.75))
-    const radPx=Math.max(12,focal*rWorld/p[2])
+    const power=(l.flux*l.dim/100)/2200*boost
+    const rWorld=Math.max(.85,Math.min(2.8,(wallH-.2)*Math.tan(Math.min(130,l.angle)*Math.PI/360)*.88))
+    const radPx=Math.max(16,focal*rWorld/p[2])
     const isLin=byName.get(l.kind)?.category==='라인 조명'
     g.save()
     if(isLin){
@@ -3996,24 +4010,23 @@ function renderDollhouse(){
      const p2b=proj(l.x+ca*segLen*.5,l.y+sa*segLen*.5,0)
      if(p1&&p2b){
       g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2b[0],p2b[1])
-      g.strokeStyle='rgba(255,224,158,'+Math.min(.42,.2*power)+')'
-      g.lineWidth=radPx*.85;g.lineCap='round';g.stroke()
-      g.strokeStyle='rgba(255,244,208,'+Math.min(.46,.24*power)+')'
-      g.lineWidth=radPx*.35;g.stroke()
+      g.strokeStyle='rgba(255,214,142,'+Math.min(.52,.26*power)+')'
+      g.lineWidth=radPx*1.1;g.lineCap='round';g.stroke()
+      g.strokeStyle='rgba(255,244,208,'+Math.min(.6,.34*power)+')'
+      g.lineWidth=radPx*.42;g.stroke()
      }
     }else{
-     const gr=g.createRadialGradient(p[0],p[1],0,p[0],p[1],radPx)
-     gr.addColorStop(0,'rgba(255,238,195,'+Math.min(.52,.3*power)+')')
-     gr.addColorStop(.5,'rgba(255,218,148,'+Math.min(.24,.14*power)+')')
-     gr.addColorStop(1,'rgba(255,208,125,0)')
-     g.fillStyle=gr;g.beginPath();g.arc(p[0],p[1],radPx,0,Math.PI*2);g.fill()
+     const gr=g.createRadialGradient(p[0],p[1],0,p[0],p[1],radPx*1.2)
+     gr.addColorStop(0,'rgba(255,242,204,'+Math.min(.68,.42*power)+')')
+     gr.addColorStop(.45,'rgba(255,214,138,'+Math.min(.36,.22*power)+')')
+     gr.addColorStop(1,'rgba(255,200,115,0)')
+     g.fillStyle=gr;g.beginPath();g.arc(p[0],p[1],radPx*1.2,0,Math.PI*2);g.fill()
     }
     g.restore()
    }
   }
   g.restore()
-  // Soft interior wall-base ambient occlusion outline
-  polyPath(floor3);g.strokeStyle=activeRoom?'#f97316':'rgba(71,85,105,.38)';g.lineWidth=activeRoom?2:1.2;g.stroke()
+  polyPath(floor3);g.strokeStyle=activeRoom?'#f97316':'rgba(148,163,184,.25)';g.lineWidth=activeRoom?2:1;g.stroke()
  })
 
  // 2. Extrude ACTUAL HATCHED/FILLED WALLS & COLUMNS from the floor plan (NOT room zone boundaries!)
@@ -4024,13 +4037,13 @@ function renderDollhouse(){
   faces.push({pts3,fill,stroke,alpha,d})
  }
  const wallShade=(nx,ny)=>{
-  const sunDot=showSun&&sv.up>0?Math.max(0,nx*sv.sx+ny*sv.sy)*.22:0
-  const base=dayAmt>.15?(232+Math.round(sunDot*85)-Math.round(Math.abs(nx)*14+Math.abs(ny)*8)):dayAmt>0?185:62
-  const v=Math.max(40,Math.min(252,base))
-  return 'rgb('+v+','+Math.min(254,v+2)+','+Math.min(255,v+5)+')'
+  const sunDot=showSun&&sv.up>0?Math.max(0,nx*sv.sx+ny*sv.sy):0
+  const base=66+Math.round(sunDot*44*dayAmt)-Math.round(Math.abs(nx)*10+Math.abs(ny)*6)
+  const v=Math.max(46,Math.min(148,base))
+  return 'rgb('+v+','+Math.min(156,v+4)+','+Math.min(168,v+12)+')'
  }
- const wallStroke=dayAmt>.15?'rgba(100,116,139,.42)':'rgba(148,163,184,.25)'
- const capFill=dayAmt>.15?'#e2e8f0':'#475569'
+ const wallStroke='rgba(148,163,184,.28)'
+ const capFill='#475569'
 
  // Extrude each detected hatch wall / column polygon from z=0 to z=wallH
  for(const poly of hatchPolys){
@@ -4157,9 +4170,9 @@ function renderDollhouse(){
   if(!p)continue
   const tw=g.measureText(r.name).width+16,th=22
   g.beginPath();g.roundRect(p[0]-tw/2,p[1]-th/2,tw,th,11)
-  g.fillStyle=dayAmt>.15?'rgba(255,255,255,.84)':'rgba(15,23,42,.78)';g.fill()
-  g.strokeStyle=dayAmt>.15?'rgba(203,213,225,.8)':'rgba(148,163,184,.3)';g.lineWidth=1;g.stroke()
-  g.fillStyle=dayAmt>.15?'#1e293b':'#f1f5f9'
+  g.fillStyle='rgba(15,23,42,.82)';g.fill()
+  g.strokeStyle='rgba(148,163,184,.32)';g.lineWidth=1;g.stroke()
+  g.fillStyle='#f1f5f9'
   g.fillText(r.name,p[0],p[1]+.5)
  }
  g.restore()

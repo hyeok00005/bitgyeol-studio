@@ -2229,7 +2229,7 @@ function preview(e){
 }
 canvas.onpointerleave=()=>{$('snapMark').hidden=true}
 window.addEventListener('keydown',e=>{if(e.altKey)$('snapMark').hidden=true})
-canvas.oncontextmenu=e=>{if(mode==='edit')e.preventDefault()}
+canvas.oncontextmenu=e=>{e.preventDefault()}
 function nearestWallEdge(x,y,maxPx=18){
  let best=null,bestD=maxPx
  state.rooms.forEach((r,roomIndex)=>{
@@ -2300,7 +2300,7 @@ $('winDelete').onclick=()=>{
  snapshot();state.windows.splice(selectedWindow,1);selectedWindow=-1;dirty=true;sync()
 }
 canvas.onpointerdown=e=>{
- if(e.button===1){
+ if(e.button===1||(e.button===2&&!(mode==='edit'&&state.rooms[state.active]?.points.some(p=>Math.hypot(p[0]-position(e)[0],p[1]-position(e)[1])*unit<9)))){
   e.preventDefault()
   pan={id:e.pointerId,x:e.clientX-offsetX,y:e.clientY-offsetY}
   canvas.setPointerCapture(e.pointerId)
@@ -3583,7 +3583,7 @@ checkRevision()
 })()
 
 // === North Compass Dial + 3D Dollhouse Wall/Window/Sun/Light Studio ===
-let dollYaw=-.48,dollPitch=.92,dollZoom=1,dollDrag=null
+let dollYaw=-.48,dollPitch=.92,dollZoom=1,dollPanX=0,dollPanY=0,dollDrag=null,dollSpan=10
 let showSun=true,showLamp3d=true,cutaway=true
 
 function drawCompass(){
@@ -3675,16 +3675,18 @@ function renderDollhouse(){
  }
  if(!Number.isFinite(minX)){minX=0;minY=0;maxX=state.width;maxY=depth()}
  const cx=(minX+maxX)/2,cy=(minY+maxY)/2
+ const tx=cx+dollPanX,ty=cy+dollPanY
  const span=Math.max(2,Math.hypot(maxX-minX,maxY-minY))
+ dollSpan=span
  const wallH=state.height||2.6
 
- // Camera orbit basis
+ // Camera orbit basis (camera orbits around target tx, ty so floor+walls+lights move together)
  const dist=span*1.75/dollZoom
  const cp=Math.cos(dollPitch),sp=Math.sin(dollPitch)
  const cyaw=Math.cos(dollYaw),syaw=Math.sin(dollYaw)
- const camX=cx+dist*cp*syaw,camY=cy+dist*cp*cyaw,camZ=wallH*.35+dist*sp
+ const camX=tx+dist*cp*syaw,camY=ty+dist*cp*cyaw,camZ=wallH*.35+dist*sp
  // Look-at basis (right, up, forward)
- const fx=cx-camX,fy=cy-camY,fz=wallH*.25-camZ,fl=Math.hypot(fx,fy,fz)||1
+ const fx=tx-camX,fy=ty-camY,fz=wallH*.25-camZ,fl=Math.hypot(fx,fy,fz)||1
  const fwd=[fx/fl,fy/fl,fz/fl]
  const rx=-fwd[1],ry=fwd[0],rl=Math.hypot(rx,ry)||1
  const right=[rx/rl,ry/rl,0]
@@ -4023,17 +4025,37 @@ function renderDollhouse(){
  }
  v2.onclick=()=>setView(false)
  v3.onclick=()=>setView(true)
- c.onpointerdown=e=>{dollDrag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:dollYaw,pitch:dollPitch};c.setPointerCapture(e.pointerId)}
+ c.oncontextmenu=e=>e.preventDefault()
+ c.onpointerdown=e=>{
+  e.preventDefault()
+  const action=e.button===1||(e.button===2&&e.shiftKey)?'pan':(e.button===2&&e.ctrlKey)?'zoom':'orbit'
+  dollDrag={id:e.pointerId,action,x:e.clientX,y:e.clientY,yaw:dollYaw,pitch:dollPitch,zoom:dollZoom,panX:dollPanX,panY:dollPanY}
+  c.setPointerCapture(e.pointerId)
+  c.style.cursor=action==='pan'?'move':'grabbing'
+ }
  c.onpointermove=e=>{
   if(!dollDrag||dollDrag.id!==e.pointerId)return
-  dollYaw=dollDrag.yaw+(e.clientX-dollDrag.x)*.008
-  dollPitch=Math.max(.32,Math.min(1.48,dollDrag.pitch+(e.clientY-dollDrag.y)*.007))
+  const dx=e.clientX-dollDrag.x,dy=e.clientY-dollDrag.y
+  if(dollDrag.action==='pan'){
+   // Rhino-style pan: move camera target in screen-aligned ground plane so the whole model follows the cursor
+   const scale=dollSpan/(Math.min(c.clientWidth||800,c.clientHeight||600)*dollZoom)*1.45
+   const fwdX=-Math.sin(dollYaw),fwdY=-Math.cos(dollYaw)
+   const rightX=-fwdY,rightY=fwdX
+   dollPanX=dollDrag.panX+(-dx*rightX+dy*fwdX)*scale
+   dollPanY=dollDrag.panY+(-dx*rightY+dy*fwdY)*scale
+  }else if(dollDrag.action==='zoom'){
+   dollZoom=Math.max(.45,Math.min(3.5,dollDrag.zoom*Math.exp(-dy*.006)))
+  }else{
+   // Rhino-style orbit: dragging right rotates model right with cursor
+   dollYaw=dollDrag.yaw-dx*.008
+   dollPitch=Math.max(.28,Math.min(1.48,dollDrag.pitch+dy*.007))
+  }
   renderDollhouse()
  }
- c.onpointerup=c.onlostpointercapture=()=>{dollDrag=null}
+ c.onpointerup=c.onlostpointercapture=()=>{dollDrag=null;c.style.cursor=''}
  c.addEventListener('wheel',e=>{
   e.preventDefault()
-  dollZoom=Math.max(.55,Math.min(2.6,dollZoom*Math.exp(-e.deltaY*.0012)))
+  dollZoom=Math.max(.45,Math.min(3.5,dollZoom*Math.exp(-e.deltaY*.0012)))
   renderDollhouse()
  },{passive:false})
  const fmtHour=h=>{const hh=Math.floor(h),mm=h%1?'30':'00';return String(hh).padStart(2,'0')+':'+mm}
@@ -4057,7 +4079,7 @@ function renderDollhouse(){
  $('toggleSun').onclick=()=>{showSun=!showSun;$('toggleSun').classList.toggle('active',showSun);$('toggleSun').textContent=showSun?'햇빛 켜짐':'햇빛 꺼짐';renderDollhouse()}
  $('toggleLamp3d').onclick=()=>{showLamp3d=!showLamp3d;$('toggleLamp3d').classList.toggle('active',showLamp3d);$('toggleLamp3d').textContent=showLamp3d?'조명 켜짐':'조명 꺼짐';renderDollhouse()}
  $('toggleCutaway').onclick=()=>{cutaway=!cutaway;$('toggleCutaway').classList.toggle('active',cutaway);renderDollhouse()}
- $('resetDoll').onclick=()=>{dollYaw=-.48;dollPitch=.92;dollZoom=1;renderDollhouse()}
+ $('resetDoll').onclick=()=>{dollYaw=-.48;dollPitch=.92;dollZoom=1;dollPanX=0;dollPanY=0;renderDollhouse()}
  window.addEventListener('resize',()=>{if(!wrap.hidden)renderDollhouse()})
 })()
 </script></html>

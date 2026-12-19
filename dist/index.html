@@ -573,6 +573,11 @@ body.comparing #study{position:absolute;inset:0;width:100%;height:100dvh;max-hei
 #winBar button.danger{border-color:#fecaca;background:#fef2f2;color:#b91c1c}
 #winBar .win-meta{display:inline-flex;align-items:center;gap:6px;padding-left:10px;border-left:1px solid #e2e8f0}
 #winBar input{width:54px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:7px;font:inherit}
+#winClose{margin-left:4px;background:#0f172a!important;border-color:#0f172a!important;color:#fff!important}
+#fixtureChips{display:flex;flex-wrap:wrap;gap:5px;max-height:112px;overflow:auto;margin:6px 0 10px;padding:2px 0}
+#fixtureChips button{border:1px solid #e2e8f0;background:#f8fafc;color:#334155;border-radius:8px;padding:4px 8px;font:600 11px Pretendard,sans-serif;cursor:pointer;transition:.14s}
+#fixtureChips button:hover{background:#f1f5f9;border-color:#cbd5e1}
+#fixtureChips button.active{background:#0f172a;border-color:#0f172a;color:#fff}
 #dollWrap{position:absolute;inset:0;z-index:4;background:linear-gradient(180deg,#edf2f7 0%,#dde5ef 100%)}
 #dollWrap[hidden]{display:none}
 #dollCanvas{width:100%;height:100%;display:block;cursor:grab}
@@ -707,6 +712,7 @@ body.comparing #study{position:absolute;inset:0;width:100%;height:100dvh;max-hei
    <div class="tab-pane" data-pane="fixture">
     <div class="card">
      <h2 id="selected">조명 설정</h2>
+     <div id="fixtureChips" aria-label="배치된 조명 목록"></div>
      <fieldset id="settings">
       <select id="kind"><option>다운라이트</option><option>스포트라이트</option><option>광각등</option></select>
       <button class="catalogBtn" id="pickOne"><span>종류별 조명 찾기</span><span>›</span></button>
@@ -760,6 +766,7 @@ body.comparing #study{position:absolute;inset:0;width:100%;height:100dvh;max-hei
      <label>상단<input type="number" id="winTop" step="0.1" min="0.2" max="10">m</label>
      <button type="button" id="winDelete" class="danger">삭제</button>
     </div>
+    <button type="button" id="winClose" title="창문 편집 닫기 (Esc)">닫기 ✕</button>
    </div>
    <span id="snapMark" hidden style="position:absolute;pointer-events:none;border:2px solid #f97316;background:#fff5;box-shadow:0 0 0 2px white;width:13px;height:13px;transform:translate(-50%,-50%);z-index:1;border-radius:3px"></span>
    <canvas id="plan" aria-label="평면도 조명 작업 영역"></canvas>
@@ -2029,7 +2036,7 @@ $('finish').onclick=()=>{
  if(!name)return
  snapshot();state.rooms.push({name,points:draft});draft=[];choose(state.rooms.length-1)
 }
-window.onkeydown=e=>{if(!$('study').hidden){if(e.key==='Escape')leaveStudy();return}if(e.key==='Escape'&&!$('sim').open)setMode('select')}
+window.onkeydown=e=>{if(!$('study').hidden){if(e.key==='Escape')leaveStudy();return}if(e.key==='Escape'&&!$('sim').open){selectedWindow=-1;winDrag=null;hoverEdge=null;setMode('select')}}
 function sample(){
  ctx.strokeStyle='#81878b';ctx.lineWidth=.024
  for(const box of [[.45,.45,2.9,.9],[.45,1.35,.9,1.6],[1.7,1.9,1.45,.75],[.5,5.9,4.8,.65],[2,4.1,2.1,.95],[7.2,.4,1.8,2.15],[7.25,.5,.8,.5],[8.15,.5,.8,.5],[6.45,5.9,2.9,.65]])ctx.strokeRect(...box)
@@ -2181,6 +2188,19 @@ function sync(){
  const l=state.lights[selected]
  $('settings').disabled=!l
  $('selected').textContent=l?'조명 '+(selected+1):'조명을 배치하세요'
+ const chips=$('fixtureChips')
+ if(chips){
+  chips.replaceChildren()
+  state.lights.forEach((lt,idx)=>{
+   const b=document.createElement('button')
+   b.type='button'
+   const shortKind=(lt.kind||'조명').replace('라인 조명 · ','라인 ').replace('면조명 · ','면 ').replace('직부등 · ','직부 ').replace('레일 조명 · ','레일 ').replace('펜던트 · ','펜던트 ')
+   b.textContent='L'+(idx+1)+' '+shortKind
+   b.classList.toggle('active',idx===selected)
+   b.onclick=()=>{selected=idx;selectedWindow=-1;sync()}
+   chips.append(b)
+  })
+ }
  for(const key of ['flux','angle','kind','dim'])$(key).value=(l||lamp(0,0))[key]
  spec('kind')
  $('percent').textContent=(l?.dim??100)+'%'
@@ -2299,6 +2319,10 @@ $('winDelete').onclick=()=>{
  if(selectedWindow<0||!state.windows?.[selectedWindow])return
  snapshot();state.windows.splice(selectedWindow,1);selectedWindow=-1;dirty=true;sync()
 }
+$('winClose').onclick=()=>{
+ selectedWindow=-1;winDrag=null;hoverEdge=null
+ setMode('select');syncWinBar();draw()
+}
 canvas.onpointerdown=e=>{
  if(e.button===1||(e.button===2&&!(mode==='edit'&&state.rooms[state.active]?.points.some(p=>Math.hypot(p[0]-position(e)[0],p[1]-position(e)[1])*unit<9)))){
   e.preventDefault()
@@ -2372,6 +2396,7 @@ canvas.onpointerdown=e=>{
   selectedWindow=-1
   if(i<0){choose(locate(x,y));return}
   selected=i;drag=e.pointerId;canvas.setPointerCapture(drag);snapshot()
+  window.switchSideTab?.('fixture')
  }
  sync()
 }
@@ -3568,12 +3593,12 @@ checkRevision()
 ;(function initSpatialUI(){
  const tabs=document.querySelectorAll('.side-tabs [data-tab]')
  const panes=document.querySelectorAll('.aside-body [data-pane]')
+ window.switchSideTab=id=>{
+  tabs.forEach(t=>{const on=t.dataset.tab===id;t.classList.toggle('active',on);t.setAttribute('aria-selected',String(on))})
+  panes.forEach(p=>p.classList.toggle('active',p.dataset.pane===id))
+ }
  tabs.forEach(tab=>{
-  tab.addEventListener('click',()=>{
-   const id=tab.dataset.tab
-   tabs.forEach(t=>{const on=t.dataset.tab===id;t.classList.toggle('active',on);t.setAttribute('aria-selected',String(on))})
-   panes.forEach(p=>p.classList.toggle('active',p.dataset.pane===id))
-  })
+  tab.addEventListener('click',()=>window.switchSideTab(tab.dataset.tab))
  })
  const heatBtn=$('heat')
  if(heatBtn){
@@ -3583,7 +3608,7 @@ checkRevision()
 })()
 
 // === North Compass Dial + 3D Dollhouse Wall/Window/Sun/Light Studio ===
-let dollYaw=-.48,dollPitch=.92,dollZoom=1,dollPanX=0,dollPanY=0,dollDrag=null,dollSpan=10
+let dollYaw=-.48,dollPitch=.92,dollZoom=1,dollPanX=0,dollPanY=0,dollDrag=null,dollSpan=10,dollHits=[]
 let showSun=true,showLamp3d=true,cutaway=true
 
 function drawCompass(){
@@ -3953,28 +3978,31 @@ function renderDollhouse(){
   g.restore()
  }
 
- // 4. Draw sleek 3D fixtures (linear strips, panels, downlights, pendants)
+ // 4. Draw sleek 3D fixtures (linear strips, panels, downlights, pendants) & record hit positions
+ dollHits=[]
  if(showLamp3d){
-  for(const l of state.lights){
-   const on=state.groups[l.group]&&l.dim>0
+  state.lights.forEach((l,li)=>{
+   const on=state.groups[l.group]&&l.dim>0,isSel=li===selected
    const cat=byName.get(l.kind)?.category||''
    const isLin=cat==='라인 조명',isPend=cat==='펜던트',isPanel=cat==='면조명'
    const z=isPend?Math.max(1.4,wallH-.65):wallH-.06
    if(isLin){
     const half=linearSegmentLen(l.kind)*.48
     const ca=Math.cos(l.yaw||0),sa=Math.sin(l.yaw||0)
-    const p1=proj(l.x-ca*half,l.y-sa*half,z),p2=proj(l.x+ca*half,l.y+sa*half,z)
-    if(!p1||!p2)continue
+    const p1=proj(l.x-ca*half,l.y-sa*half,z),p2=proj(l.x+ca*half,l.y+sa*half,z),pc=proj(l.x,l.y,z)
+    if(!p1||!p2)return
+    if(pc)dollHits.push({idx:li,x:pc[0],y:pc[1]})
     g.save()
     g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1])
-    g.strokeStyle=on?'rgba(255,242,196,.95)':'#64748b';g.lineWidth=on?4.5:2.5;g.lineCap='round'
-    if(on){g.shadowColor='#fbbf24';g.shadowBlur=10}
+    g.strokeStyle=isSel?'#f97316':on?'rgba(255,242,196,.95)':'#64748b';g.lineWidth=isSel?7:on?4.5:2.5;g.lineCap='round'
+    if(on||isSel){g.shadowColor=isSel?'#f97316':'#fbbf24';g.shadowBlur=10}
     g.stroke()
     if(on){g.strokeStyle='#ffffff';g.lineWidth=2;g.stroke()}
     g.restore()
    }else{
     const p=proj(l.x,l.y,z)
-    if(!p)continue
+    if(!p)return
+    dollHits.push({idx:li,x:p[0],y:p[1]})
     g.save()
     if(isPend){
      const topP=proj(l.x,l.y,wallH)
@@ -3987,10 +4015,11 @@ function renderDollhouse(){
     g.fillStyle=on?'#fffbeb':'#64748b'
     if(on){g.shadowColor='#f59e0b';g.shadowBlur=8}
     g.fill()
-    g.strokeStyle=on?'rgba(217,119,6,.75)':'#334155';g.lineWidth=1;g.stroke()
+    g.strokeStyle=isSel?'#f97316':on?'rgba(217,119,6,.75)':'#334155';g.lineWidth=isSel?2.4:1;g.stroke()
+    if(isSel){g.beginPath();g.arc(p[0],p[1],rPx+5,0,Math.PI*2);g.strokeStyle='#f97316';g.lineWidth=2;g.stroke()}
     g.restore()
    }
-  }
+  })
  }
 
  // Frosted-glass room name pills floating softly on floor
@@ -4029,13 +4058,14 @@ function renderDollhouse(){
  c.onpointerdown=e=>{
   e.preventDefault()
   const action=e.button===1||(e.button===2&&e.shiftKey)?'pan':(e.button===2&&e.ctrlKey)?'zoom':'orbit'
-  dollDrag={id:e.pointerId,action,x:e.clientX,y:e.clientY,yaw:dollYaw,pitch:dollPitch,zoom:dollZoom,panX:dollPanX,panY:dollPanY}
+  dollDrag={id:e.pointerId,button:e.button,action,x:e.clientX,y:e.clientY,moved:0,yaw:dollYaw,pitch:dollPitch,zoom:dollZoom,panX:dollPanX,panY:dollPanY}
   c.setPointerCapture(e.pointerId)
   c.style.cursor=action==='pan'?'move':'grabbing'
  }
  c.onpointermove=e=>{
   if(!dollDrag||dollDrag.id!==e.pointerId)return
   const dx=e.clientX-dollDrag.x,dy=e.clientY-dollDrag.y
+  dollDrag.moved=Math.max(dollDrag.moved,Math.hypot(dx,dy))
   if(dollDrag.action==='pan'){
    // Rhino-style pan: move camera target in screen-aligned ground plane so the whole model follows the cursor
    const scale=dollSpan/(Math.min(c.clientWidth||800,c.clientHeight||600)*dollZoom)*1.45
@@ -4052,7 +4082,19 @@ function renderDollhouse(){
   }
   renderDollhouse()
  }
- c.onpointerup=c.onlostpointercapture=()=>{dollDrag=null;c.style.cursor=''}
+ c.onpointerup=e=>{
+  if(dollDrag&&dollDrag.id===e.pointerId&&dollDrag.button===0&&dollDrag.moved<6){
+   const r=c.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top
+   let best=-1,bestD=20
+   for(const h of dollHits){
+    const d=Math.hypot(h.x-mx,h.y-my)
+    if(d<bestD){bestD=d;best=h.idx}
+   }
+   if(best>=0){selected=best;selectedWindow=-1;window.switchSideTab?.('fixture');sync()}
+  }
+  dollDrag=null;c.style.cursor=''
+ }
+ c.onlostpointercapture=()=>{dollDrag=null;c.style.cursor=''}
  c.addEventListener('wheel',e=>{
   e.preventDefault()
   dollZoom=Math.max(.45,Math.min(3.5,dollZoom*Math.exp(-e.deltaY*.0012)))

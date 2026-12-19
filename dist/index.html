@@ -2486,11 +2486,21 @@ $('save').onclick=()=>{
  download(url,'빛결.json');setTimeout(()=>URL.revokeObjectURL(url),5000)
 }
 $('export').onclick=()=>download(canvas.toDataURL(),'빛결.png')
-async function vectorCorners(pdf,page,viewport){
+async function vectorGeometry(pdf,page,viewport){
  const {fnArray,argsArray}=await page.getOperatorList()
  const {OPS,Util}=pdf
- const nodes=new Map(),stack=[]
- let matrix=viewport.transform
+ const nodes=new Map(),stack=[],vectorWalls=[]
+ let matrix=viewport.transform,fillLum=0,fillSat=0,pendingLoops=null
+ const fillOps=new Set([OPS.fill,OPS.eoFill,OPS.fillStroke,OPS.eoFillStroke,OPS.closeFillStroke,OPS.closeEOFillStroke].filter(v=>v!=null))
+ function parseColor(r,g,b){
+  if(typeof r==='string'&&r[0]==='#'){
+   const hex=r.slice(1)
+   const n=parseInt(hex.length===3?hex.replace(/(.)/g,'$1$1'):hex,16)
+   if(Number.isFinite(n)){r=(n>>16)&255;g=(n>>8)&255;b=n&255}
+  }else if(r<=1&&g<=1&&b<=1){r*=255;g*=255;b*=255}
+  fillLum=(r+g+b)/3
+  fillSat=Math.max(r,g,b)-Math.min(r,g,b)
+ }
  function edge(a,b){
   if(!a||!b)return
   const dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy)
@@ -2502,28 +2512,86 @@ async function vectorCorners(pdf,page,viewport){
    else if(Math.abs(node.x*dy-node.y*dx)>.24*length)node.corner=true
   }
  }
- for(let i=0;i<fnArray.length;i++){
-  const op=fnArray[i],args=argsArray[i]
-  if(op===OPS.save)stack.push(matrix)
-  if(op===OPS.restore)matrix=stack.pop()||viewport.transform
-  if(op===OPS.transform)matrix=Util.transform(matrix,args)
-  if(op!==OPS.constructPath)continue
-  const [ops,coords]=args
-  let j=0,last,first
-  const point=()=>Util.applyTransform([coords[j++],coords[j++]],matrix)
-  for(const cmd of ops){
-   if(cmd===OPS.moveTo)first=last=point()
-   else if(cmd===OPS.lineTo){const next=point();edge(last,next);last=next}
-   else if(cmd===OPS.closePath){edge(last,first);last=first}
-   else if(cmd===OPS.rectangle){
-    const x=coords[j++],y=coords[j++],w=coords[j++],h=coords[j++]
-    const box=[[x,y],[x+w,y],[x+w,y+h],[x,y+h]].map(p=>Util.applyTransform(p,matrix))
-    box.forEach((p,k)=>edge(p,box[(k+1)%4]))
-   }else if(cmd===OPS.curveTo){j+=4;last=point()}
-   else if(cmd===OPS.curveTo2||cmd===OPS.curveTo3){j+=2;last=point()}
+ function pushBezier(loop,p0,p1,p2,p3,steps=8){
+  for(let s=1;s<=steps;s++){
+   const t=s/steps,mt=1-t
+   const x=mt*mt*mt*p0[0]+3*mt*mt*t*p1[0]+3*mt*t*t*p2[0]+t*t*t*p3[0]
+   const y=mt*mt*mt*p0[1]+3*mt*mt*t*p1[1]+3*mt*t*t*p2[1]+t*t*t*p3[1]
+   loop.push([x,y])
   }
  }
- return [...nodes.values()].filter(n=>n.corner).map(n=>n.point.map(v=>v/viewport.width))
+ for(let i=0;i<fnArray.length;i++){
+  const op=fnArray[i],args=argsArray[i]
+  if(op===OPS.save){stack.push([matrix,fillLum,fillSat]);continue}
+  if(op===OPS.restore){const s=stack.pop();if(s)[matrix,fillLum,fillSat]=s;else{matrix=viewport.transform;fillLum=0;fillSat=0};continue}
+  if(op===OPS.transform){matrix=Util.transform(matrix,args);continue}
+  if(op===OPS.setFillRGBColor&&args){parseColor(args[0],args[1],args[2]);continue}
+  if(op===OPS.setFillGray&&args){const v=args[0]<=1?args[0]*255:args[0];fillLum=v;fillSat=0;continue}
+  if(op===OPS.setFillCMYKColor&&args){
+   const [c,m,y,k]=args
+   parseColor(255*(1-c)*(1-k),255*(1-m)*(1-k),255*(1-y)*(1-k))
+   continue
+  }
+  if(op===OPS.constructPath){
+   const [ops,coords]=args
+   let j=0,last=null,first=null,curLoop=null
+   const loops=[]
+   const point=()=>Util.applyTransform([coords[j++],coords[j++]],matrix)
+   for(const cmd of ops){
+    if(cmd===OPS.moveTo){
+     if(curLoop&&curLoop.length>=3)loops.push(curLoop)
+     first=last=point();curLoop=[first]
+    }else if(cmd===OPS.lineTo){
+     const next=point();edge(last,next)
+     if(curLoop)curLoop.push(next)
+     last=next
+    }else if(cmd===OPS.closePath){
+     edge(last,first)
+     if(curLoop&&curLoop.length>=3)loops.push(curLoop)
+     curLoop=null;last=first
+    }else if(cmd===OPS.rectangle){
+     const x=coords[j++],y=coords[j++],w=coords[j++],h=coords[j++]
+     const box=[[x,y],[x+w,y],[x+w,y+h],[x,y+h]].map(p=>Util.applyTransform(p,matrix))
+     box.forEach((p,k)=>edge(p,box[(k+1)%4]))
+     loops.push(box)
+    }else if(cmd===OPS.curveTo){
+     const c1=point(),c2=point(),p3=point()
+     if(curLoop&&last)pushBezier(curLoop,last,c1,c2,p3,8)
+     last=p3
+    }else if(cmd===OPS.curveTo2){
+     const c2=point(),p3=point()
+     if(curLoop&&last)pushBezier(curLoop,last,last,c2,p3,8)
+     last=p3
+    }else if(cmd===OPS.curveTo3){
+     const c1=point(),p3=point()
+     if(curLoop&&last)pushBezier(curLoop,last,c1,p3,p3,8)
+     last=p3
+    }
+   }
+   if(curLoop&&curLoop.length>=3)loops.push(curLoop)
+   pendingLoops=loops.length?loops:null
+   continue
+  }
+  if(fillOps.has(op)&&pendingLoops){
+   // Capture grey concrete wall/column fills directly as exact CAD vectors!
+   if(fillLum>=48&&fillLum<=228&&fillSat<35){
+    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity
+    for(const lp of pendingLoops)for(const [x,y] of lp){
+     if(x<x0)x0=x;if(y<y0)y0=y;if(x>x1)x1=x;if(y>y1)y1=y
+    }
+    const bw=x1-x0,bh=y1-y0,vw=viewport.width,vh=viewport.height
+    if(Math.max(bw,bh)>vw*.004&&bw*bh<vw*vh*.55){
+     const norm=pendingLoops.map(lp=>lp.map(([x,y])=>[x/vw,y/vw]))
+     vectorWalls.push({loops:norm})
+    }
+   }
+   pendingLoops=null
+  }else if(op===OPS.stroke||op===OPS.closeStroke||op===OPS.endPath){
+   pendingLoops=null
+  }
+ }
+ const corners=[...nodes.values()].filter(n=>n.corner).map(n=>n.point.map(v=>v/viewport.width))
+ return {corners,vectorWalls}
 }
 // Keep drawing annotations in the visible document. For PDFs, render a
 // second pass without text and without explicitly named furniture layers.
@@ -2684,8 +2752,8 @@ async function readPlan(file){
   const rooms=segment(clean,sheet.width,sheet.height,labels,width)
   const src=sheet.toDataURL('image/png')
   const analysis=clean===pen?'':clean.canvas.toDataURL('image/png')
-  const corners=await vectorCorners(pdf,page,viewport).catch(()=>[])
-  return {rooms,width,ratio,corners,src,analysis:analysis===src?'':analysis}
+  const vec=await vectorGeometry(pdf,page,viewport).catch(()=>({corners:[],vectorWalls:[]}))
+  return {rooms,width,ratio,corners:vec.corners,vectorWalls:vec.vectorWalls,src,analysis:analysis===src?'':analysis}
  }finally{await doc.destroy()}
 }
 // Remove isolated drafting axes on a separate analysis mask. Never alter the displayed drawing.
@@ -2961,7 +3029,7 @@ function pick(project,dropped){
     const plan=await readPlan(f)
     if(!plan){$('hint').textContent='PDF 열기를 취소했습니다.';return}
     src=plan.src;analysis=plan.analysis
-    next={...state,rooms:plan.rooms,corners:plan.corners,windows:[],active:-1,width:plan.width,ratio:plan.ratio,lights:[],probe:[plan.width/2,plan.width*plan.ratio/2]}
+    next={...state,rooms:plan.rooms,corners:plan.corners,vectorWalls:plan.vectorWalls||[],windows:[],active:-1,width:plan.width,ratio:plan.ratio,lights:[],probe:[plan.width/2,plan.width*plan.ratio/2]}
    }else{
     src=await new Promise((resolve,reject)=>{
      const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(f)
@@ -2980,7 +3048,7 @@ function pick(project,dropped){
     const width=Number(prompt('여백을 포함한 이미지 전체 가로 길이 (m). 나중에 축척 도구로 조정할 수 있어요.','10'))
     if(!Number.isFinite(width)||width<=0)return
     const ratio=img.height/img.width
-    next={...state,corners:[],rooms:[],windows:[],active:-1,width,ratio,probe:[width/2,width*ratio/2],lights:[],groups:{A:true,B:true,C:true}}
+    next={...state,corners:[],vectorWalls:[],rooms:[],windows:[],active:-1,width,ratio,probe:[width/2,width*ratio/2],lights:[],groups:{A:true,B:true,C:true}}
    }
    if(!document.body.classList.contains('start')&&!confirm('현재 작업을 닫고 새 파일을 열까요?')){$('hint').textContent='열기를 취소했습니다.';return}
    // Preserve the visible state of legacy projects using individual brightness.
@@ -2989,7 +3057,7 @@ function pick(project,dropped){
     light.group='A'
    }
    next.groups={A:true,B:true,C:true}
-   document.body.classList.remove('start');resetView();image=img;source=src;analysisImage=filtered;state=next;historyList=[];selected=next.lights.length?0:-1
+   document.body.classList.remove('start');resetView();image=img;source=src;analysisImage=filtered;hatchWallCache=null;state=next;historyList=[];selected=next.lights.length?0:-1
    $('title').textContent=f.name
    $('flow17').classList.remove('done');$('result17').textContent=''
    dirty=true;setMode(!state.rooms.length?'room':selected<0?'edit':'select');sync();if(!project&&next.rooms.length)$('guide').textContent=next.rooms.length+'개 후보 · 주황색 사각형에 스냅 · Alt로 일시 해제'
@@ -3655,8 +3723,36 @@ function smoothCurves(pts){
  return out
 }
 
+function snapToCorners(pts,maxDist){
+ if(!state.corners?.length)return pts
+ const cs=state.corners.map(([a,b])=>[a*state.width,b*state.width])
+ return pts.map(([x,y])=>{
+  let best=null,bestD=maxDist
+  for(const c of cs){
+   const d=Math.hypot(c[0]-x,c[1]-y)
+   if(d<bestD){bestD=d;best=c}
+  }
+  return best||[x,y]
+ })
+}
+function mergeCollinear(pts){
+ if(pts.length<=4)return pts
+ const out=[]
+ const n=pts.length
+ for(let i=0;i<n;i++){
+  const prev=pts[(i-1+n)%n],cur=pts[i],next=pts[(i+1)%n]
+  const ax=cur[0]-prev[0],ay=cur[1]-prev[1],la=Math.hypot(ax,ay)
+  const bx=next[0]-cur[0],by=next[1]-cur[1],lb=Math.hypot(bx,by)
+  if(la<1e-4||lb<1e-4)continue
+  const sin=Math.abs(ax*by-ay*bx)/(la*lb)
+  if(sin<.04&&ax*bx+ay*by>0)continue
+  out.push(cur)
+ }
+ return out.length>=3?out:pts
+}
+
 function getHatchWallPolys(){
- // Returns array of components: { loops: [poly, ...] } so outer+inner holes render cleanly with evenodd cap
+ // Returns array of components: { loops: [poly, ...], isVector?: true }
  if(!image){
   const t=.14,rectPoly=(x,y,w,h)=>({loops:[[[x,y],[x+w,y],[x+w,y+h],[x,y+h]]]})
   return [
@@ -3664,6 +3760,11 @@ function getHatchWallPolys(){
    rectPoly(6-t/2,0,t,2.2),rectPoly(6-t/2,3.15,t,1.6),rectPoly(6-t/2,5.7,t,1.3),
    rectPoly(6,3.5-t/2,4,t)
   ]
+ }
+ // Priority 1: Use exact CAD vector grey-filled walls & curves parsed directly from the PDF!
+ if(Array.isArray(state.vectorWalls)&&state.vectorWalls.length){
+  const w=state.width
+  return state.vectorWalls.map(c=>({isVector:true,loops:c.loops.map(lp=>lp.map(([x,y])=>[x*w,y*w]))}))
  }
  const key=(source?.length||0)+'|'+state.width.toFixed(3)+'|'+state.ratio.toFixed(4)
  if(hatchWallCache&&hatchWallCache.key===key)return hatchWallCache.comps
@@ -3765,7 +3866,7 @@ function getHatchWallPolys(){
    if(y===H-1||!mask[i+W])addEdge(br,bl)
    if(x===0||!mask[i-1])addEdge(bl,tl)
   }
-  const tol=Math.max(.025,.55/ppm)
+  const tol=Math.max(.08,1.85/ppm)
   const loops=[]
   while(edgeMap.size){
    const first=edgeMap.keys().next().value
@@ -3783,7 +3884,7 @@ function getHatchWallPolys(){
     if(cur===first)break
    }
    if(loop.length>=4){
-    const simp=smoothCurves(simplifyPoly(loop,tol))
+    const simp=mergeCollinear(snapToCorners(smoothCurves(simplifyPoly(loop,tol)),Math.max(.12,2.2/ppm)))
     if(simp.length>=3)loops.push(simp)
    }
   }
@@ -4235,7 +4336,8 @@ function renderDollhouse(){
  g.restore()
 
  const altDeg=Math.max(0,Math.round(Math.asin(clamp(sv.up,1))*180/Math.PI))
- $('dollBadge').textContent=(sv.up>0?'태양 '+altDeg+'°':'야간')+' · 해치벽 '+hatchComps.length+' · 창 '+(state.windows?.length||0)+' · 조명 '+state.lights.length
+ const wallTag=hatchComps[0]?.isVector?'CAD벡터벽 ':'해치벽 '
+ $('dollBadge').textContent=(sv.up>0?'태양 '+altDeg+'°':'야간')+' · '+wallTag+hatchComps.length+' · 창 '+(state.windows?.length||0)+' · 조명 '+state.lights.length
 }
 
 ;(function initDollhouseUI(){

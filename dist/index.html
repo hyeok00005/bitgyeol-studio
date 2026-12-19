@@ -871,7 +871,45 @@ body.comparing #study{position:absolute;inset:0;width:100%;height:100dvh;max-hei
 <p>적용하면 선택 시각의 디밍과 창 설정이 저장됩니다. 평면에 자연광이 합산되며 3D는 인공조명만 표시합니다.</p></details>
 </section></div>
 </form></section>
+<style>
+#entryDialog{width:min(380px,92vw);padding:24px;border:0;border-radius:16px;color:#232a32}
+#entryDialog::backdrop{background:#18233080}
+#entryDialog label{display:block;line-height:1.6;font-weight:600;margin:0 0 12px}
+#entryDialog input{width:100%;padding:12px;font-size:16px}
+#entryDialog form div{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+</style>
+<dialog id="entryDialog" aria-labelledby="entryLabel">
+ <form method="dialog">
+  <label id="entryLabel" for="entryValue"></label>
+  <input id="entryValue" required autofocus>
+  <div><button type="button" id="entryCancel">취소</button><button class="dark" value="accept">확인</button></div>
+ </form>
+</dialog>
 <script>
+function askValue(label,initial='',lengthInput=false){
+ const dialog=$('entryDialog'),field=$('entryValue')
+ $('entryLabel').textContent=label
+ field.type=lengthInput?'number':'text'
+ field.step='any'
+ field.value=initial
+ field.oninput=()=>{
+  const invalid=lengthInput&&field.value!==''&&!(field.valueAsNumber>0)
+  field.setCustomValidity(invalid?'0보다 큰 길이를 입력하세요.':'')
+ }
+ field.oninput()
+ const result=new Promise(resolve=>{
+  const finish=value=>{
+   dialog.close()
+   resolve(value)
+  }
+  $('entryCancel').onclick=()=>finish(null)
+  dialog.oncancel=event=>{event.preventDefault();finish(null)}
+  field.form.onsubmit=event=>{event.preventDefault();finish(field.value)}
+ })
+ dialog.showModal()
+ field.select()
+ return result
+}
 const $=id=>document.getElementById(id)
 const canvas=$('plan'), ctx=canvas.getContext('2d')
 
@@ -1997,8 +2035,8 @@ function choose(index){
  dirty=true;setMode(editing?'edit':'select');sync()
 }
 $('room').onchange=()=>choose(+$('room').value)
-$('rename').onclick=()=>{
- const r=state.rooms[state.active],name=prompt('실 이름',r.name)?.trim()
+$('rename').onclick=async ()=>{
+ const r=state.rooms[state.active],name=(await askValue('실 이름',r.name))?.trim()
  if(name){snapshot();r.name=name;sync()}
 }
 $('erase').onclick=()=>{
@@ -2025,18 +2063,18 @@ function valid(points){
  return points.length>=3&&Math.abs(edges.reduce((s,[a,b])=>s+cross([0,0],a,b),0))>1e-9&&
  !edges.some(([a,b])=>edges.some(([c,d])=>intersects(a,b,c,d)))
 }
-$('finish').onclick=()=>{
+$('finish').onclick=async ()=>{
  if(!valid(draft))return alert('겹치지 않는 모서리 세 개 이상을 순서대로 찍어주세요.')
  const overlaps=state.rooms.some(({points})=>draft.every(a=>points.some(b=>a[0]===b[0]&&a[1]===b[1]))||draft.some((a,i)=>{
   const b=draft[(i+1)%draft.length]
   return interior(points,a)||interior(points,[(a[0]+b[0])/2,(a[1]+b[1])/2])||points.some((c,j)=>interior(draft,c)||intersects(a,b,c,points[(j+1)%points.length]))
  }))
  if(overlaps)return alert('기존 실과 겹칩니다. 벽 안쪽으로 경계를 그려주세요.')
- const name=prompt('실 이름','공간 '+(state.rooms.length+1))?.trim()
+ const name=(await askValue('실 이름','공간 '+(state.rooms.length+1)))?.trim()
  if(!name)return
  snapshot();state.rooms.push({name,points:draft});draft=[];choose(state.rooms.length-1)
 }
-window.onkeydown=e=>{if(!$('study').hidden){if(e.key==='Escape')leaveStudy();return}if(e.key==='Escape'&&!$('sim').open){selectedWindow=-1;winDrag=null;hoverEdge=null;setMode('select')}}
+window.onkeydown=e=>{if($('entryDialog').open)return;if(!$('study').hidden){if(e.key==='Escape')leaveStudy();return}if(e.key==='Escape'&&!$('sim').open){selectedWindow=-1;winDrag=null;hoverEdge=null;setMode('select')}}
 function sample(){
  ctx.strokeStyle='#81878b';ctx.lineWidth=.024
  for(const box of [[.45,.45,2.9,.9],[.45,1.35,.9,1.6],[1.7,1.9,1.45,.75],[.5,5.9,4.8,.65],[2,4.1,2.1,.95],[7.2,.4,1.8,2.15],[7.25,.5,.8,.5],[8.15,.5,.8,.5],[6.45,5.9,2.9,.65]])ctx.strokeRect(...box)
@@ -2323,7 +2361,7 @@ $('winClose').onclick=()=>{
  selectedWindow=-1;winDrag=null;hoverEdge=null
  setMode('select');syncWinBar();draw()
 }
-canvas.onpointerdown=e=>{
+canvas.onpointerdown=async e=>{
  if(e.button===1||(e.button===2&&!(mode==='edit'&&state.rooms[state.active]?.points.some(p=>Math.hypot(p[0]-position(e)[0],p[1]-position(e)[1])*unit<9)))){
   e.preventDefault()
   pan={id:e.pointerId,x:e.clientX-offsetX,y:e.clientY-offsetY}
@@ -2372,7 +2410,7 @@ canvas.onpointerdown=e=>{
   if(!start){start=[x,y];draw();return}
   const length=Math.hypot(x-start[0],y-start[1])
   if(length*unit<4)return
-  const meters=Number(prompt('두 점 사이의 실제 거리 (m)'))
+  const meters=Number(await askValue('두 점 사이의 실제 거리 (m)','',true))
   if(meters>0&&meters<10000){
    snapshot()
    const scale=meters/length
@@ -2718,7 +2756,7 @@ async function readPlan(file){
   }
  }
  try{
-  const pageInput=doc.numPages>1?prompt('분석할 페이지 번호 (1~'+doc.numPages+')','1'):'1'
+  const pageInput=doc.numPages>1?await askValue('분석할 페이지 번호 (1~'+doc.numPages+')','1'):'1'
   if(pageInput===null)return null
   const number=Number(pageInput)
   if(!Number.isInteger(number)||number<1||number>doc.numPages)throw Error('1~'+doc.numPages+' 사이의 페이지를 선택하세요.')
@@ -2735,7 +2773,7 @@ async function readPlan(file){
   await page.render({canvasContext:pen,viewport}).promise
   const ratio=sheet.height/sheet.width
   const match=text.map(t=>t.str).join(' ').match(/1\s*[:：]\s*(\d{2,4})/)
-  const input=prompt('도면 축척 (예: 200 또는 1:200)',match?.[1]||100)
+  const input=await askValue('도면 축척 (예: 200 또는 1:200)',match?.[1]||100)
   if(input===null)return null
   const denominator=Number(input.normalize('NFKC').replace(/^\s*1\s*[:/]\s*/,''))
   if(!(denominator>0&&denominator<100000))throw Error('축척을 200 또는 1:200 형식으로 입력하세요.')
@@ -3045,7 +3083,7 @@ function pick(project,dropped){
     }
    }
    if(!next){
-    const width=Number(prompt('여백을 포함한 이미지 전체 가로 길이 (m). 나중에 축척 도구로 조정할 수 있어요.','10'))
+    const width=Number(await askValue('여백을 포함한 이미지 전체 가로 길이 (m). 나중에 축척 도구로 조정할 수 있어요.','10',true))
     if(!Number.isFinite(width)||width<=0)return
     const ratio=img.height/img.width
     next={...state,corners:[],vectorWalls:[],rooms:[],windows:[],active:-1,width,ratio,probe:[width/2,width*ratio/2],lights:[],groups:{A:true,B:true,C:true}}
